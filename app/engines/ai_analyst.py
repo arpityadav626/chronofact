@@ -71,8 +71,8 @@ def build_context(vault_map: Dict[str, str], filenames: Dict[str, str],
     if engine_findings:
         lines = ["", "DETERMINISTIC ENGINE FINDINGS (rule-based, computed by the platform; not evidence by themselves):"]
         for f in engine_findings[:15]:
-            lines.append(f"- [{f.get('severity', '?')}] {f.get('inconsistency_type', f.get('type', 'finding'))}: "
-                         f"{str(f.get('description', ''))[:300]}")
+            label = f.get("title") or f.get("category") or f.get("rule_id") or "finding"
+            lines.append(f"- {label}: {str(f.get('description', ''))[:300]}")
         parts.append("\n".join(lines))
     return "\n\n".join(parts), {"exhibits_included": included, "exhibits_truncated": truncated,
                                 "context_chars": used, "boundary": boundary}

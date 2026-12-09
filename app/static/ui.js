@@ -191,7 +191,7 @@
     if (!state.issues.length) { var s = sheet(); s.appendChild(h("p", { text: state.evidence.length ? "No conflicts were flagged by the rules." : "Add exhibits to look for conflicts." })); return; }
     state.issues.forEach(function (i) {
       var s = sheet();
-      s.appendChild(h("p", null, h("span", { class: "tag " + i.severity, text: i.severity }), " ", h("strong", { text: (i.inconsistency_type || "").replace(/_/g, " ").toLowerCase() })));
+      s.appendChild(h("p", null, i.severity ? h("span", { class: "tag " + i.severity, text: i.severity }) : h("span", { class: "tag", text: i.category || "Conflict" }), " ", h("strong", { text: i.title || String(i.rule_id || "").replace(/_/g, " ").toLowerCase() })));
       s.appendChild(h("p", { text: i.description }));
       if ((i.benign_explanations || []).length) {
         s.appendChild(h("p", { class: "small muted", text: "Innocent explanations to rule out:" }));
