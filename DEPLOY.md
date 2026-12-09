@@ -38,6 +38,19 @@ LLM_ALLOW_CLOUD=true
 ```
 A lead examiner can also switch provider and paste a key under **AI settings** in the app. A key set there lives in server memory only and is lost on restart.
 
+### Using `gemini-web2api` (unofficial Gemini web relay)
+
+`gemini-web2api` runs on your machine and exposes an OpenAI-style API at `http://localhost:8081/v1`, but it forwards every prompt to Google's Gemini web app. So it is a **cloud** provider for privacy purposes. Use it with synthetic or demo data only, never real case evidence. It is unofficial and may break or be rate-limited; if you give it Google cookies, treat `cookie.txt` like a password.
+
+```
+LLM_PROVIDER=openai
+LLM_BASE_URL=http://127.0.0.1:8081/v1
+OPENAI_API_KEY=<one of the api_keys in its config.json>
+LLM_MODEL=gemini-3.5-flash
+LLM_ALLOW_CLOUD=true
+```
+Prefer the official Gemini API (`LLM_PROVIDER=gemini`) or Ollama for anything beyond a demo.
+
 ## 4. Put it on the internet
 
 Use any host that runs a Docker image (Render, Railway, Fly.io, a VPS). Requirements:

@@ -28,7 +28,13 @@ set CHRONOFACT_DEMO_MODE=true
 if not defined CHRONOFACT_DATA_DIR set CHRONOFACT_DATA_DIR=%CD%\chronofact-data
 set CHRONOFACT_VAULT_KEY_B64=kUPIpkwEMr_-jsbuvNfCUdZIrAXE1X0OhNXhSt-tL08=
 
-REM ---- AI: use local Ollama automatically if it is installed ----
+REM ---- AI settings you keep private: copy local_llm.bat.example to local_llm.bat and edit (it is git-ignored) ----
+if exist "local_llm.bat" call "local_llm.bat"
+
+REM ---- AI: use local Ollama automatically if it is installed (unless local_llm.bat chose a provider) ----
+if defined LLM_PROVIDER (
+  echo AI provider from local_llm.bat: %LLM_PROVIDER%
+) else (
 where ollama >nul 2>&1
 if not errorlevel 1 (
   if not defined LLM_PROVIDER set LLM_PROVIDER=ollama
@@ -36,6 +42,7 @@ if not errorlevel 1 (
   echo Ollama found. Make sure the model is pulled:  ollama pull llama3.1:8b
 ) else (
   echo Ollama not found - AI analyst will show "not configured" until you set a provider in AI settings.
+)
 )
 
 echo.

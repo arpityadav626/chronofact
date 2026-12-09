@@ -1,0 +1,8 @@
+@echo off
+REM Copy this file to local_llm.bat (git-ignored) and fill in your values.
+REM --- Gemini through your local gemini-web2api (unofficial relay; synthetic/demo data only!) ---
+set LLM_PROVIDER=openai
+set LLM_BASE_URL=http://127.0.0.1:8081/v1
+set OPENAI_API_KEY=sk-your-key-from-web2api-config.json
+set LLM_MODEL=gemini-3.5-flash
+set LLM_ALLOW_CLOUD=true

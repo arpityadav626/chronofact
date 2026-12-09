@@ -66,7 +66,8 @@ def test_ollama_provider_over_real_http():
     srv.shutdown()
 
 
-def test_openai_compatible_sends_key_and_json_mode():
+def test_openai_compatible_sends_key_and_json_mode(monkeypatch):
+    monkeypatch.setattr(config, "LLM_ALLOW_CLOUD", True)
     srv, seen = _serve(lambda p, b: {"choices": [{"message": {"content": "{}"}}]})
     cfg = llm.LLMConfig("openai", "m", f"http://127.0.0.1:{srv.server_port}", "sk-test-123", 5)
     assert llm.complete("s", "u", cfg=cfg) == "{}"
@@ -218,3 +219,16 @@ def test_google_session_revoked_when_removed_from_allowlist(google, monkeypatch)
     assert auth.user_from_token(tok)["username"] == "ana@gmail.com"
     monkeypatch.setattr(config, "ALLOWED_EMAILS", [])
     assert auth.user_from_token(tok) is None
+
+
+def test_openai_compatible_on_localhost_is_not_assumed_private(monkeypatch):
+    """A localhost relay (e.g. web2api) can forward evidence to a cloud service, so it must need the cloud opt-in."""
+    monkeypatch.setattr(config, "LLM_ALLOW_CLOUD", False)
+    monkeypatch.setattr(config, "LLM_OPENAI_IS_LOCAL", False)
+    cfg = llm.LLMConfig("openai", "gemini-3.5-flash", "http://127.0.0.1:8081/v1", "sk-x", 5)
+    assert cfg.is_local is False and cfg.readiness()[0] is False
+    monkeypatch.setattr(config, "LLM_ALLOW_CLOUD", True)
+    assert cfg.readiness()[0] is True
+    monkeypatch.setattr(config, "LLM_ALLOW_CLOUD", False)
+    monkeypatch.setattr(config, "LLM_OPENAI_IS_LOCAL", True)
+    assert cfg.is_local is True and cfg.readiness()[0] is True

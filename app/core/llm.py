@@ -54,10 +54,15 @@ class LLMConfig:
 
     @property
     def is_local(self) -> bool:
+        """Only Ollama is trusted to keep evidence on this machine.
+        An OpenAI-compatible URL on localhost may be a relay to a cloud service (e.g. a web2api proxy), so it counts
+        as local only if the operator says so explicitly with LLM_OPENAI_IS_LOCAL=true."""
         if self.provider == "ollama":
             return True
-        host = (urlparse(self.base_url).hostname or "") if self.base_url else ""
-        return host in _LOCAL_HOSTS or host.startswith("192.168.") or host.startswith("10.")
+        if self.provider == "openai" and config.LLM_OPENAI_IS_LOCAL:
+            host = (urlparse(self.base_url).hostname or "") if self.base_url else ""
+            return host in _LOCAL_HOSTS or host.startswith("192.168.") or host.startswith("10.")
+        return False
 
     def public(self) -> Dict[str, Any]:
         """Safe-to-show description. The key itself is never included."""

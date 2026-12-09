@@ -52,3 +52,6 @@ LLM_TIMEOUT_SEC = int(os.getenv("LLM_TIMEOUT_SEC", "120"))
 LLM_MAX_CONTEXT_CHARS = int(os.getenv("LLM_MAX_CONTEXT_CHARS", "24000"))
 # Evidence is sensitive. Sending it to a third-party API must be an explicit, conscious opt-in.
 LLM_ALLOW_CLOUD = os.getenv("LLM_ALLOW_CLOUD", "false").strip().lower() in ("1", "true", "yes")
+# Set true ONLY if your OpenAI-compatible server (vLLM, LM Studio, llama.cpp...) really runs the model on your own hardware.
+# Leave false for relays such as web2api proxies, which forward evidence to a cloud service.
+LLM_OPENAI_IS_LOCAL = os.getenv("LLM_OPENAI_IS_LOCAL", "false").strip().lower() in ("1", "true", "yes")
