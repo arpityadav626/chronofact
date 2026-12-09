@@ -227,7 +227,7 @@
       out.appendChild(h("div", { class: "notice warn" }, h("strong", { text: "The AI model is not available. " }), r.error + " ",
         h("a", { href: "#settings", text: "Open AI settings" })));
       var fb = r.fallback;
-      if (fb && (fb.answer || fb.summary)) { out.appendChild(h("section", { class: "sheet" }, h("h3", { text: "Rule-based answer instead" }), h("p", { text: String(fb.answer || fb.summary) }))); }
+      if (fb && (fb.finding || fb.answer || fb.summary)) { out.appendChild(h("section", { class: "sheet" }, h("h3", { text: fb.title || "Rule-based answer instead" }), h("p", { text: String(fb.finding || fb.answer || fb.summary) }), fb.grounding_score != null ? h("p", { class: "small muted", text: "Grounding score: " + fb.grounding_score + ". This answer comes from the built-in rules, not an AI model." }) : null)); }
       return;
     }
     if (r.status === "NO_EVIDENCE") { out.appendChild(h("div", { class: "notice warn", text: r.answer })); return; }
