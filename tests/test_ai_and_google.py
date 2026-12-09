@@ -268,3 +268,11 @@ def test_geo_legs_and_implausible_speed():
     assert g["points"][0]["time_ist"].startswith("12-Sep-2025 14:10")
     assert g["legs"][0]["implausible"] is False and 20 < g["legs"][0]["distance_km"] < 40
     assert g["legs"][1]["implausible"] is True and g["legs"][1]["speed_kmh"] > 1000
+
+
+def test_conflict_signature_is_stable_and_order_independent():
+    from app.main import _conflict_sig
+    a = {"rule_id": "R1", "fact_ids": ["f2", "f1"], "id": "INC-AAA"}
+    b = {"rule_id": "R1", "fact_ids": '["f1","f2"]', "id": "INC-BBB"}
+    assert _conflict_sig(a) == _conflict_sig(b)
+    assert _conflict_sig(a) != _conflict_sig({"rule_id": "R2", "fact_ids": ["f1", "f2"]})

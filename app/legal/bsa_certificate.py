@@ -251,7 +251,8 @@ def generate_bsa_section_63_certificate(
     investigator_designation: str = "Cyber Forensic Examiner (FSL Grade-I)",
     organization: str = "State Cyber Crime Investigation Cell",
     evidence_items: Optional[List[Dict[str, Any]]] = None,
-    audit_chain: Optional[List[Dict[str, Any]]] = None
+    audit_chain: Optional[List[Dict[str, Any]]] = None,
+    seizure_location: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Backward-compatible entry point for generate_bsa_section_63_certificate."""
     return BSACertificateEngine.generate_bsa_section_63_certificate(
@@ -260,5 +261,6 @@ def generate_bsa_section_63_certificate(
         investigator_designation=investigator_designation,
         organization=organization,
         evidence_items=evidence_items or [],
-        audit_chain=audit_chain or []
+        audit_chain=audit_chain or [],
+        **({"seizure_location": seizure_location} if seizure_location else {}),
     )

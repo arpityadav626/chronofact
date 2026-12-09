@@ -5,7 +5,7 @@
   try { TOKEN = sessionStorage.getItem("chronofact_auth_token"); } catch (e) {}
   if (!TOKEN) { location.replace("/login"); return; }
 
-  var state = { me: null, evidence: [], issues: [], counts: {} };
+  var state = { me: null, evidence: [], issues: [], counts: {}, caseInfo: {} };
   var main = document.getElementById("main");
 
   // ---------------------------------------------------------------- helpers
@@ -76,10 +76,10 @@
 
   // ---------------------------------------------------------------- navigation
   var VIEWS = [
-    ["overview", "Overview"], ["evidence", "Evidence"], ["analyst", "AI analyst"], ["timeline", "Timeline"], ["geo", "Locations"],
+    ["overview", "Overview"], ["evidence", "Evidence"], ["search", "Search"], ["analyst", "AI analyst"], ["timeline", "Timeline"], ["geo", "Locations"],
     ["conflicts", "Conflicts"], ["people", "Entities"], ["anomalies", "Log anomalies"], ["integrity", "Audit log"], ["export", "Export"], ["settings", "AI settings"]
   ];
-  var ICONS = { overview: "dashboard", evidence: "folder_open", analyst: "psychology", timeline: "timeline", geo: "map", conflicts: "warning",
+  var ICONS = { overview: "dashboard", evidence: "folder_open", search: "search", analyst: "psychology", timeline: "timeline", geo: "map", conflicts: "warning",
     people: "group", anomalies: "monitoring", integrity: "receipt_long", export: "archive", settings: "settings" };
   function ms(name) { return h("span", { class: "ms", "aria-hidden": "true", text: name }); }
   function renderNav(active) {
@@ -106,6 +106,10 @@
     return Promise.all([api("/api/evidence"), api("/api/inconsistencies").catch(function () { return { inconsistencies: [] }; })]).then(function (r) {
       state.evidence = r[0].evidence_items || []; state.issues = r[1].inconsistencies || [];
       state.counts = { evidence: state.evidence.length, issues: state.issues.length };
+      return api("/api/case").catch(function () { return {}; });
+    }).then(function (ci) {
+      state.caseInfo = ci || {};
+      var cn = document.getElementById("casename"); if (cn) cn.textContent = state.caseInfo.case_number || state.caseInfo.case_title || "Current case";
     });
   }
 
@@ -285,8 +289,90 @@
         s.appendChild(h("p", { class: "small muted", text: "Innocent explanations to rule out:" }));
         s.appendChild(h("ul", { class: "small" }, i.benign_explanations.map(function (b) { return h("li", { text: b }); })));
       }
+      s.appendChild(reviewBlock(i));
     });
   };
+
+  var REVIEW_LABEL = { confirmed: "Confirmed as a real discrepancy", dismissed: "Dismissed, explained innocently", follow_up: "Needs follow-up" };
+  function reviewBlock(i) {
+    var box = h("div", { class: "review" });
+    function show(rv) {
+      clear(box);
+      if (rv) box.appendChild(h("p", { class: "small" }, h("span", { class: "tag " + (rv.status === "confirmed" ? "HIGH" : ""), text: REVIEW_LABEL[rv.status] }), " by " + rv.reviewer + ". ", h("span", { class: "muted", text: rv.note })));
+      var note = h("input", { placeholder: "Reason (needed to confirm or dismiss)", maxlength: 500, "aria-label": "Review note" });
+      var row = h("div", { class: "actions" }, note);
+      [["confirmed", "Confirm"], ["dismissed", "Dismiss"], ["follow_up", "Follow up"]].forEach(function (b) {
+        var btn = h("button", { class: "btn quiet", type: "button" }, b[1]);
+        btn.addEventListener("click", function () {
+          busy(btn, true, b[1]);
+          post("/api/conflicts/review", { sig: i.sig, status: b[0], note: note.value }).then(function (r) { i.review = r; toast("Review saved and logged."); show(r); })
+            .catch(function (e) { toast(e.message, true); busy(btn, false, b[1]); });
+        });
+        row.appendChild(btn);
+      });
+      box.appendChild(row);
+    }
+    show(i.review);
+    return box;
+  }
+
+  views.search = function () {
+    page("Search", "Find any word, name, number or IP across every exhibit. Each hit shows the exact line it came from.");
+    var s = sheet();
+    var q = h("input", { type: "search", placeholder: "For example: server, 192.168, Vikram", "aria-label": "Search the case", maxlength: 200 });
+    var go = h("button", { class: "btn primary", type: "submit" }, ms("search"), "Search");
+    var form = h("form", { class: "searchbox" }, q, go);
+    var out = h("div"); s.appendChild(form); s.appendChild(out);
+    function mark(text, words) {
+      var frag = []; var low = text.toLowerCase(); var i = 0;
+      while (i < text.length) {
+        var best = -1, bl = 0;
+        words.forEach(function (w) { var p = low.indexOf(w, i); if (p >= 0 && (best < 0 || p < best)) { best = p; bl = w.length; } });
+        if (best < 0) { frag.push(text.slice(i)); break; }
+        if (best > i) frag.push(text.slice(i, best));
+        frag.push(h("mark", { class: "span", text: text.slice(best, best + bl) })); i = best + bl;
+      }
+      return frag;
+    }
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault(); var term = q.value.trim(); if (term.length < 2) { toast("Type at least 2 characters.", true); return; }
+      clear(out); out.appendChild(h("p", { class: "muted" }, h("span", { class: "spinner" }), " Searching..."));
+      api("/api/search?q=" + encodeURIComponent(term)).then(function (r) {
+        clear(out); var words = term.toLowerCase().split(/\s+/).filter(function (w) { return w.length > 1; });
+        if (!r.hits.length) { out.appendChild(h("p", { text: "Nothing found for \"" + term + "\". Try fewer or different words." })); return; }
+        out.appendChild(h("p", { class: "small muted", text: r.hits.length + " matching line" + (r.hits.length === 1 ? "" : "s") }));
+        r.hits.forEach(function (x) {
+          out.appendChild(h("article", { class: "hit" },
+            h("p", { class: "meta small" }, h("strong", { text: x.filename || "Exhibit" }), " \u00b7 " + (x.locator || "") + (x.actor && x.actor !== "Unknown" ? " \u00b7 " + x.actor : "")),
+            h("blockquote", null, mark(x.raw_text || "", words))));
+        });
+      }).catch(function (e) { clear(out); out.appendChild(h("div", { class: "notice bad", text: e.message })); });
+    });
+    q.focus();
+  };
+
+  function caseDetails() {
+    var ci = state.caseInfo || {}, admin = state.me && state.me.role === "examiner";
+    var s = sheet("Case details");
+    s.appendChild(h("p", { class: "small muted", text: admin ? "Filled once, used on the certificate draft, the printable report and the evidence bundle. Saved changes are written to the audit log." : "Only the lead examiner can edit these." }));
+    var F = [["case_number", "Case or FIR number"], ["case_title", "Case title"], ["investigator", "Examiner name"], ["designation", "Designation"], ["agency", "Agency or laboratory"], ["place_of_examination", "Place of examination"]];
+    var inputs = {}, grid = h("div", { class: "grid2" });
+    F.forEach(function (f) { var i = h("input", { value: ci[f[0]] || "", maxlength: 200, disabled: !admin, "aria-label": f[1] }); inputs[f[0]] = i; grid.appendChild(h("label", { class: "field" }, h("span", { text: f[1] }), i)); });
+    s.appendChild(grid);
+    if (admin) {
+      var save = h("button", { class: "btn primary", type: "button" }, "Save case details");
+      save.addEventListener("click", function () {
+        var body = {}; F.forEach(function (f) { body[f[0]] = inputs[f[0]].value; });
+        busy(save, true, "Saving");
+        api("/api/case", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(function (r) {
+          state.caseInfo = r; var cn = document.getElementById("casename"); if (cn) cn.textContent = r.case_number || r.case_title || "Current case"; toast("Case details saved.");
+        }).catch(function (e) { toast(e.message, true); }).then(function () { busy(save, false, "Save case details"); });
+      });
+      s.appendChild(h("div", { class: "actions" }, save));
+    }
+  }
+  var _overview = views.overview;
+  views.overview = function () { _overview(); caseDetails(); };
 
   function svgEl(tag, attrs, text) {
     var el = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -548,9 +634,16 @@
       go.disabled = true; download("/api/dossier", "chronofact-dossier.zip").then(function () { toast("Evidence bundle downloaded."); })
         .catch(function (e) { toast(e.message, true); }).then(function () { go.disabled = false; });
     });
+    var rep = h("button", { class: "btn", type: "button" }, ms("print"), "Printable report");
+    rep.addEventListener("click", function () {
+      var w = window.open("", "_blank");
+      fetch("/api/report", { headers: { Authorization: "Bearer " + TOKEN } }).then(function (r) { if (!r.ok) throw new Error("Report failed (" + r.status + ")"); return r.blob(); })
+        .then(function (b) { var u = URL.createObjectURL(b); if (w) w.location = u; else toast("Allow pop-ups to see the report.", true); })
+        .catch(function (e) { if (w) w.close(); toast(e.message, true); });
+    });
     main.appendChild(h("section", { class: "card head" },
       h("div", null, h("div", { class: "row" }, h("h1", { text: "Evidence bundle review" }), h("span", { class: "pill warn", text: "Unsigned draft" })),
-        h("p", { class: "small muted", style: "margin:0", text: "Review the draft and supporting records before use. Exporting records does not certify legal admissibility or replace human sign-off." })), go));
+        h("p", { class: "small muted", style: "margin:0", text: "Review the draft and supporting records before use. Exporting records does not certify legal admissibility or replace human sign-off." })), h("div", { class: "actions", style: "margin:0" }, rep, go)));
     if (!state.evidence.length) { var e0 = sheet("Nothing to export yet"); e0.appendChild(h("p", { text: "Add exhibits first, then come back to review the bundle." })); e0.appendChild(h("a", { class: "btn", href: "#overview" }, "Go to overview")); return; }
     var split = h("section", { class: "split" }), left = h("div"), right = h("div", { class: "card" });
     split.appendChild(left); split.appendChild(right); main.appendChild(split);

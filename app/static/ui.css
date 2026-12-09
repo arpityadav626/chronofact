@@ -180,3 +180,13 @@ td.exno .tent{background:var(--cont);color:var(--ink-2)}
 }
 @media (max-width:560px){main{padding:1rem} .flow{grid-template-columns:1fr} .topbar{padding:.7rem 1rem}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* review, search, case details */
+.review{border-top:1px solid var(--outline);margin-top:.8rem;padding-top:.7rem}
+.review .actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.review .actions input{flex:1 1 240px}
+.searchbox{display:flex;gap:.6rem;margin-bottom:1rem}.searchbox input{flex:1;font:inherit;padding:.55rem .7rem;border:1px solid var(--outline);border-radius:var(--r);background:var(--card)}
+.searchbox input:focus{outline:none;border-color:var(--secondary);box-shadow:var(--focus)}
+.hit{border:1px solid var(--outline);border-radius:var(--r);padding:.6rem .9rem;margin:.5rem 0;background:var(--low)}.hit blockquote{margin:.3rem 0 0;font-family:var(--raw);font-size:.82rem;white-space:pre-wrap;word-break:break-word}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.8rem;margin-bottom:.8rem}
+.review input{font:inherit;padding:.45rem .65rem;border:1px solid var(--outline);border-radius:var(--r);background:var(--card)}
+.review input:focus{outline:none;border-color:var(--secondary);box-shadow:var(--focus)}

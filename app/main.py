@@ -9,6 +9,7 @@ Security model (v2):
 """
 import csv
 import hashlib
+import html as _html
 import io
 import json
 import logging
@@ -564,9 +565,14 @@ def get_inconsistencies():
     recheck_inconsistencies()
     with get_db() as conn:
         raw_items = [dict(r) for r in conn.execute("SELECT * FROM inconsistencies ORDER BY detected_at DESC").fetchall()]
+    with get_db() as conn:
+        _ensure_case_tables(conn)
+        reviews = {r["sig"]: dict(r) for r in conn.execute("SELECT * FROM conflict_reviews").fetchall()}
     for item in raw_items:
         item["fact_ids"] = json.loads(item["fact_ids"])
         item["benign_explanations"] = json.loads(item["benign_explanations"])
+        item["sig"] = _conflict_sig(item)
+        item["review"] = reviews.get(item["sig"])
     return {"inconsistencies": raw_items}
 
 
@@ -889,19 +895,24 @@ def get_model_status(model_id: str):
 
 @protected.get("/api/certificate/bsa63")
 def get_bsa_certificate(
-    case_no: str = "[CASE NUMBER - TO BE FILLED]",
-    investigator: str = "[NAME OF CERTIFYING OFFICER]",
-    designation: str = "[DESIGNATION]",
-    agency: str = "[AGENCY / LABORATORY]",
+    case_no: Optional[str] = None,
+    investigator: Optional[str] = None,
+    designation: Optional[str] = None,
+    agency: Optional[str] = None,
     user: Dict[str, Any] = Depends(require_user),
 ):
     """Generates an UNSIGNED DRAFT. Part A and Part B must be signed by the named human persons."""
     with get_db() as conn:
         evidence = [dict(r) for r in conn.execute("SELECT * FROM evidence_items").fetchall()]
         audit_chain = [dict(r) for r in conn.execute("SELECT * FROM audit_log ORDER BY seq ASC").fetchall()]
+        ci = _case_info(conn)
     cert = generate_bsa_section_63_certificate(
-        case_number=case_no, investigator_name=investigator, investigator_designation=designation,
-        organization=agency, evidence_items=evidence, audit_chain=audit_chain,
+        case_number=case_no or ci["case_number"] or "[CASE NUMBER - TO BE FILLED]",
+        investigator_name=investigator or ci["investigator"] or "[NAME OF CERTIFYING OFFICER]",
+        investigator_designation=designation or ci["designation"] or "[DESIGNATION]",
+        organization=agency or ci["agency"] or "[AGENCY / LABORATORY]",
+        evidence_items=evidence, audit_chain=audit_chain,
+        seizure_location=ci["place_of_examination"] or None,
     )
     cert["status"] = "DRAFT_UNSIGNED - not valid until signed by the certifying officer (Part A) and expert (Part B)"
     cert["generated_by_account"] = user["username"]
@@ -1014,19 +1025,27 @@ def court_dossier(user: Dict[str, Any] = Depends(require_user)):
         facts = [dict(r) for r in conn.execute("SELECT * FROM extracted_facts").fetchall()]
         audit = [dict(r) for r in conn.execute("SELECT * FROM audit_log ORDER BY seq ASC").fetchall()]
         conflicts = [dict(r) for r in conn.execute("SELECT * FROM inconsistencies ORDER BY detected_at DESC").fetchall()]
+        _ensure_case_tables(conn)
+        ci = _case_info(conn)
+        reviews = {r["sig"]: dict(r) for r in conn.execute("SELECT * FROM conflict_reviews").fetchall()}
     timeline = build_interval_timeline(facts)
     merkle = MerkleTreeEngine.build_merkle_tree(
         [{k: e[k] for k in ("id", "filename", "file_type", "sha256", "size_bytes")} for e in evidence])
     cert = generate_bsa_section_63_certificate(
-        case_number="[CASE NUMBER - TO BE FILLED]", investigator_name="[NAME OF CERTIFYING OFFICER]",
-        investigator_designation="[DESIGNATION]", organization="[AGENCY / LABORATORY]",
-        evidence_items=evidence, audit_chain=audit)
+        case_number=ci["case_number"] or "[CASE NUMBER - TO BE FILLED]",
+        investigator_name=ci["investigator"] or "[NAME OF CERTIFYING OFFICER]",
+        investigator_designation=ci["designation"] or "[DESIGNATION]",
+        organization=ci["agency"] or "[AGENCY / LABORATORY]",
+        evidence_items=evidence, audit_chain=audit, seizure_location=ci["place_of_examination"] or None)
     cert["status"] = "DRAFT_UNSIGNED - not valid until signed by the certifying officer and expert"
     chain = verify_audit_chain(audit)
     briefing = ["CHRONOFACT - CONFLICTS BRIEFING (leads for human review, not findings)", ""]
     for c in conflicts:
         briefing.append(f"[{c.get('category') or c.get('rule_id')}] {c.get('title')}")
         briefing.append(f"  {c.get('description')}")
+        rv = reviews.get(_conflict_sig(c))
+        briefing.append(f"  EXAMINER REVIEW: {rv['status'].upper()} by {rv['reviewer']} - {rv['note']}" if rv
+                        else "  EXAMINER REVIEW: not yet reviewed")
         try:
             for b in json.loads(c.get("benign_explanations") or "[]"):
                 briefing.append(f"  - possible innocent explanation: {b}")
@@ -1037,6 +1056,7 @@ def court_dossier(user: Dict[str, Any] = Depends(require_user)):
         briefing.append("No conflicts detected.")
     readme = (
         "ChronoFact court dossier\n"
+        f"Case: {ci['case_number'] or '[not set]'} {ci['case_title']}\n"
         f"Generated by account: {user['username']}\n"
         f"Exhibits: {len(evidence)}   Merkle root: {merkle.get('case_merkle_root')}\n"
         f"Audit chain: {chain.get('status')} ({len(audit)} entries)\n\n"
@@ -1060,6 +1080,7 @@ def court_dossier(user: Dict[str, Any] = Depends(require_user)):
              for a in audit]))
         z.writestr("bsa63_certificate_DRAFT.json", json.dumps(cert, indent=2, default=str))
         z.writestr("merkle.json", json.dumps(merkle, indent=2, default=str))
+        z.writestr("case_details.json", json.dumps(ci, indent=2))
     return Response(out.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": 'attachment; filename="chronofact-dossier.zip"'})
 
@@ -1075,7 +1096,8 @@ def reset_case_vault(confirm: str = "", user: Dict[str, Any] = Depends(require_a
         conn.execute("BEGIN IMMEDIATE")
         cur = conn.cursor()
         rows = [dict(r) for r in cur.execute("SELECT id, storage_path FROM evidence_items").fetchall()]
-        for table in ("entity_mentions", "entities", "extracted_facts", "facts_fts", "inconsistencies", "evidence_items"):
+        _ensure_case_tables(conn)
+        for table in ("case_info", "conflict_reviews", "entity_mentions", "entities", "extracted_facts", "facts_fts", "inconsistencies", "evidence_items"):
             cur.execute(f"DELETE FROM {table}")
         append_audit_entry(cur, user["username"], "CASE_RESET", "CASE", "0" * 64, {"exhibits_removed": len(rows)})
     for r in rows:
@@ -1083,6 +1105,159 @@ def reset_case_vault(confirm: str = "", user: Dict[str, Any] = Depends(require_a
         if p.parent == VAULT_DIR.resolve():
             p.unlink(missing_ok=True)
     return {"status": "SUCCESS", "message": "Case vault reset. Audit log preserved.", "exhibits_removed": len(rows)}
+
+
+# --------------------------------------------------------------------------- case details, search, review, report
+CASE_FIELDS = ("case_number", "case_title", "investigator", "designation", "agency", "place_of_examination")
+
+
+def _ensure_case_tables(conn) -> None:
+    conn.execute("CREATE TABLE IF NOT EXISTS case_info (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS conflict_reviews (
+        sig TEXT PRIMARY KEY, status TEXT NOT NULL, note TEXT NOT NULL, reviewer TEXT NOT NULL, reviewed_at TEXT NOT NULL)""")
+
+
+def _case_info(conn) -> Dict[str, str]:
+    _ensure_case_tables(conn)
+    got = {r["k"]: r["v"] for r in conn.execute("SELECT k, v FROM case_info").fetchall()}
+    return {k: got.get(k, "") for k in CASE_FIELDS}
+
+
+def _conflict_sig(c: Dict[str, Any]) -> str:
+    """Stable id of a conflict across re-detections (the row id is random each time rules re-run)."""
+    ids = c.get("fact_ids") or []
+    if isinstance(ids, str):
+        try:
+            ids = json.loads(ids)
+        except ValueError:
+            ids = []
+    return hashlib.sha256((str(c.get("rule_id")) + "|" + ",".join(sorted(map(str, ids)))).encode()).hexdigest()[:20]
+
+
+class CaseInfoIn(BaseModel):
+    case_number: str = Field("", max_length=120)
+    case_title: str = Field("", max_length=200)
+    investigator: str = Field("", max_length=120)
+    designation: str = Field("", max_length=160)
+    agency: str = Field("", max_length=200)
+    place_of_examination: str = Field("", max_length=200)
+
+
+@protected.get("/api/case")
+def get_case_info():
+    with get_db() as conn:
+        return _case_info(conn)
+
+
+@protected.put("/api/case")
+def put_case_info(body: CaseInfoIn, user: Dict[str, Any] = Depends(require_admin)):
+    vals = {k: getattr(body, k).strip() for k in CASE_FIELDS}
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _ensure_case_tables(conn)
+        cur = conn.cursor()
+        for k, v in vals.items():
+            cur.execute("INSERT INTO case_info (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", (k, v))
+        append_audit_entry(cur, user["username"], "CASE_INFO_UPDATED", "CASE",
+                           hashlib.sha256(json.dumps(vals, sort_keys=True).encode()).hexdigest(), {"fields": list(vals)})
+    return vals
+
+
+@protected.get("/api/search")
+def search_case(q: str = "", user: Dict[str, Any] = Depends(require_user)):
+    q = q.strip()[:200]
+    if len(q) < 2:
+        return {"query": q, "hits": []}
+    expr = build_fts_query(q)
+    hits: List[Dict[str, Any]] = []
+    with get_db() as conn:
+        if expr:
+            try:
+                rows = conn.execute(
+                    """SELECT f.id, f.evidence_id, f.locator, f.raw_text, f.actor, f.t_min, e.filename
+                       FROM facts_fts s JOIN extracted_facts f ON s.fact_id = f.id
+                       LEFT JOIN evidence_items e ON e.id = f.evidence_id
+                       WHERE facts_fts MATCH ? LIMIT 60""", (expr,)).fetchall()
+                hits = [dict(r) for r in rows]
+            except sqlite3.Error as exc:
+                logger.warning("search failed (%s) for %r", exc, expr)
+    return {"query": q, "hits": hits}
+
+
+class ReviewIn(BaseModel):
+    sig: str = Field(..., min_length=8, max_length=64)
+    status: str = Field(..., pattern="^(confirmed|dismissed|follow_up)$")
+    note: str = Field("", max_length=500)
+
+
+@protected.post("/api/conflicts/review")
+def review_conflict(body: ReviewIn, user: Dict[str, Any] = Depends(require_user)):
+    if body.status in ("confirmed", "dismissed") and len(body.note.strip()) < 5:
+        raise HTTPException(400, "Write a short reason (at least 5 characters) so the review can be explained later.")
+    now = datetime.now(timezone.utc).isoformat()
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _ensure_case_tables(conn)
+        cur = conn.cursor()
+        cur.execute("""INSERT INTO conflict_reviews (sig, status, note, reviewer, reviewed_at) VALUES (?,?,?,?,?)
+                       ON CONFLICT(sig) DO UPDATE SET status=excluded.status, note=excluded.note,
+                       reviewer=excluded.reviewer, reviewed_at=excluded.reviewed_at""",
+                    (body.sig, body.status, body.note.strip(), user["username"], now))
+        append_audit_entry(cur, user["username"], "CONFLICT_REVIEWED", body.sig,
+                           hashlib.sha256(body.note.encode()).hexdigest(), {"status": body.status})
+    return {"sig": body.sig, "status": body.status, "note": body.note.strip(), "reviewer": user["username"], "reviewed_at": now}
+
+
+@protected.get("/api/report", response_class=HTMLResponse)
+def printable_report(user: Dict[str, Any] = Depends(require_user)):
+    """A single self-contained HTML page. Open it, then Print > Save as PDF."""
+    e = _html.escape
+    with get_db() as conn:
+        evidence = [dict(r) for r in conn.execute("SELECT * FROM evidence_items ORDER BY uploaded_at ASC").fetchall()]
+        facts = [dict(r) for r in conn.execute("SELECT * FROM extracted_facts").fetchall()]
+        audit = [dict(r) for r in conn.execute("SELECT * FROM audit_log ORDER BY seq ASC").fetchall()]
+        _ensure_case_tables(conn)
+        ci = _case_info(conn)
+        reviews = {r["sig"]: dict(r) for r in conn.execute("SELECT * FROM conflict_reviews").fetchall()}
+    recheck_inconsistencies()
+    with get_db() as conn:
+        conflicts = [dict(r) for r in conn.execute("SELECT * FROM inconsistencies ORDER BY detected_at DESC").fetchall()]
+    names = {x["id"]: x["filename"] for x in evidence}
+    timeline = sorted(build_interval_timeline(facts), key=lambda t: str(t.get("t_min")))
+    merkle = MerkleTreeEngine.build_merkle_tree(
+        [{k: x[k] for k in ("id", "filename", "file_type", "sha256", "size_bytes")} for x in evidence])
+    chain = verify_audit_chain(audit)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    def row(*cells, th=False):
+        t = "th" if th else "td"
+        return "<tr>" + "".join(f"<{t}>{c}</{t}>" for c in cells) + "</tr>"
+    ex = "".join(row(e(x["filename"]), e(x["file_type"]), x["size_bytes"], f"<code>{e(x['sha256'])}</code>",
+                     e(x.get("source_description") or ""), e(x["uploaded_at"][:19])) for x in evidence)
+    cf = ""
+    for c in conflicts:
+        rv = reviews.get(_conflict_sig(c))
+        st = f"<b>{e(rv['status'].replace('_', ' '))}</b> by {e(rv['reviewer'])}: {e(rv['note'])}" if rv else "<i>not yet reviewed</i>"
+        cf += f"<div class='c'><b>{e(c.get('title') or '')}</b><p>{e(c.get('description') or '')}</p><p class='r'>Examiner review: {st}</p></div>"
+    tl = "".join(row(e(t.get("t_min_display_ist") or str(t.get("t_min"))), e(t.get("actor") or ""),
+                     e(names.get(t.get("evidence_id"), "")), e((t.get("content") or t.get("raw_text") or "")[:240]))
+                 for t in timeline[:300])
+    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ChronoFact case report</title>
+<style>body{{font:13px/1.5 'IBM Plex Sans',Segoe UI,Arial,sans-serif;color:#111827;max-width:900px;margin:2rem auto;padding:0 1rem}}
+h1{{font-size:22px;margin:0}}h2{{font-size:15px;border-bottom:1px solid #DCE0E5;padding-bottom:4px;margin-top:1.6rem}}
+table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #DCE0E5;padding:4px 6px;text-align:left;vertical-align:top;font-size:12px}}
+th{{background:#F4F5F7}}code{{font-size:10.5px;word-break:break-all}}.c{{border:1px solid #DCE0E5;padding:6px 10px;margin:6px 0;border-radius:4px}}
+.r{{color:#374151}}.sig{{margin-top:2.5rem;display:flex;gap:3rem}}.sig div{{flex:1;border-top:1px solid #111827;padding-top:4px}}
+.note{{background:#FFFBEB;border:1px solid #92400E;padding:6px 10px;border-radius:4px}}@media print{{body{{margin:0}}}}</style></head><body>
+<h1>{e(ci['case_title'] or 'Digital evidence examination report')}</h1>
+<p>Case: <b>{e(ci['case_number'] or '[not set]')}</b> &middot; Examiner: {e(ci['investigator'] or '[not set]')} {e(ci['designation'])} &middot; {e(ci['agency'])}<br>
+Place of examination: {e(ci['place_of_examination'] or '[not set]')} &middot; Generated {now} by {e(user['username'])} with ChronoFact</p>
+<p class="note">Leads for human review. Conflicts and AI output are not findings of guilt. Time zones missing from a source are assumed to be IST (+05:30). Tower locations show signal coverage, not a person's exact position.</p>
+<h2>1. Exhibits ({len(evidence)})</h2><table>{row('File','Type','Bytes','SHA-256','Source','Uploaded (UTC)',th=True)}{ex}</table>
+<p>Merkle root of all exhibits: <code>{e(str(merkle.get('case_merkle_root')))}</code><br>Audit chain: <b>{e(str(chain.get('status')))}</b> ({len(audit)} entries)</p>
+<h2>2. Conflicts between exhibits ({len(conflicts)})</h2>{cf or '<p>No conflicts were flagged by the rules.</p>'}
+<h2>3. Timeline ({len(timeline)} events{', first 300 shown' if len(timeline) > 300 else ''})</h2><table>{row('Time (IST)','Person','Exhibit','Content',th=True)}{tl}</table>
+<div class="sig"><div>Examiner signature, name and date</div><div>Reviewer signature, name and date</div></div></body></html>"""
+    return HTMLResponse(page)
 
 
 app.include_router(protected)
