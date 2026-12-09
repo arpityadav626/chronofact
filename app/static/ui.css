@@ -5,7 +5,8 @@
   --marker:#F2C230; --marker-ink:#4A3A00;
   --ok:#1E7A55; --ok-bg:#E1F2EA; --bad:#B3342F; --bad-bg:#F8E5E3; --warn-bg:#FBF1CF;
   --act:#2B59C3; --act-ink:#FFFFFF;
-  --ui:"Bricolage Grotesque","Segoe UI",system-ui,-apple-system,sans-serif;
+  --ui:"IBM Plex Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
   --raw:"IBM Plex Mono",ui-monospace,Consolas,monospace;
   --r:6px; --focus:0 0 0 3px rgba(43,89,195,.45);
 }
@@ -129,3 +130,91 @@ td.raw{overflow-wrap:anywhere}
 .mlevel{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.4rem 0}
 .sizes{display:inline-flex;gap:.3rem;margin-right:.4rem} .sizes button{background:transparent;color:inherit;border:1px solid #5b7480;border-radius:6px;padding:.1rem .45rem;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+
+/* ================= v3.1 polish: depth, rhythm, clearer hierarchy ================= */
+:root{--r:10px;--shadow:0 1px 2px rgba(20,33,43,.06),0 6px 18px -8px rgba(20,33,43,.14);--ink-deep:#0F1A22}
+body{font-size:16px;line-height:1.55;background:linear-gradient(180deg,#F2F5F4 0,var(--bench) 320px)}
+h1,h2,h3,.brand,.facts b,.verdict b{font-family:var(--display)}
+h1{font-size:2.25rem;font-weight:800;letter-spacing:-.025em} h3{font-size:1.1rem;font-weight:700}
+
+/* rail */
+.rail{background:var(--ink-deep);padding:1.4rem 1rem 1.1rem;gap:1.75rem;border-right:1px solid rgba(255,255,255,.06)}
+.brand{font-size:1.3rem;padding:0 .4rem}
+.rail nav{gap:.2rem}
+.rail nav a{gap:.7rem;justify-content:flex-start;padding:.6rem .75rem;border-radius:8px;color:#B9C8CD;font-size:.95rem;transition:background .15s,color .15s}
+.rail nav a svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rail nav a:hover{background:rgba(255,255,255,.07);color:#fff}
+.rail nav a[aria-current=page]{background:var(--marker);color:var(--ink-deep)}
+.rail nav .count{margin-left:auto;background:rgba(255,255,255,.12);border-radius:99px;padding:0 .5rem;font-size:.75rem;opacity:1}
+.rail nav a[aria-current=page] .count{background:rgba(20,33,43,.15)}
+
+/* page header */
+main{padding:clamp(1.25rem,3.2vw,2.75rem) clamp(1.25rem,4vw,3rem)}
+main>header{margin-bottom:1.75rem;padding-bottom:1.25rem;border-bottom:1px solid var(--line)}
+main>header p{font-size:1.02rem;color:var(--ink-2)}
+
+/* cards */
+.sheet{border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:1.4rem 1.5rem}
+.sheet>h3{margin-bottom:.9rem}
+.facts{border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.facts div{padding:1.1rem 1.3rem} .facts div+div{border-left:1px solid var(--line)}
+.facts b{font-size:2.3rem;font-weight:800;letter-spacing:-.02em}
+.facts span{font-size:.88rem}
+
+/* buttons */
+.btn{border:1px solid var(--line);border-radius:8px;padding:.62rem 1.05rem;font-weight:600;box-shadow:0 1px 0 rgba(20,33,43,.04);transition:background .15s,border-color .15s,transform .05s}
+.btn:hover{border-color:var(--ink-3);background:#F6F8F7} .btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--ink-deep);border-color:var(--ink-deep);color:#fff}
+.btn.primary:hover{background:#22333F}
+.btn.primary::after{content:"";width:.6rem;height:.55rem;background:var(--marker);clip-path:polygon(50% 0,100% 100%,0 100%);display:none}
+.btn.quiet{background:transparent}
+.btn.danger{border-radius:8px}
+.field input,.field select,.field textarea{border:1px solid #B7C5C0;border-radius:8px;padding:.65rem .8rem;background:#fff}
+.field input:hover,.field select:hover{border-color:var(--ink-3)}
+.notice{border-radius:8px;border:1px solid var(--line);border-left-width:4px}
+
+/* upload area */
+.drop{border:1.5px dashed #9FB1AB;border-radius:12px;background:linear-gradient(180deg,#F7FAF9,#EEF3F1);padding:2rem 1.5rem}
+.drop p{max-width:52ch;margin:0 auto 1rem;color:var(--ink-2)}
+.drop.over{border-color:var(--marker);background:var(--warn-bg)}
+
+/* case flow (overview) */
+.flow{list-style:none;margin:0 0 1.25rem;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}
+.flow li{background:var(--sheet);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:1rem 1.1rem;display:flex;flex-direction:column;gap:.35rem;position:relative}
+.flow li a{color:inherit;text-decoration:none;display:flex;flex-direction:column;gap:.35rem;height:100%}
+.flow li:hover{border-color:var(--ink-3)}
+.flow .no{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--ink-3);display:grid;place-items:center;font-weight:700;font-size:.82rem;color:var(--ink-3)}
+.flow li.done .no{background:var(--ok);border-color:var(--ok);color:#fff}
+.flow li.next{border-color:var(--ink-deep);box-shadow:0 0 0 1px var(--ink-deep),var(--shadow)}
+.flow li.next .no{background:var(--marker);border-color:var(--marker);color:var(--ink-deep)}
+.flow strong{font-family:var(--display);font-size:1.05rem}
+.flow span.d{color:var(--ink-3);font-size:.88rem;line-height:1.4}
+
+/* tables */
+table{font-size:.93rem} th{border-bottom:1px solid var(--line);font-size:.8rem;font-weight:600;color:var(--ink-3);letter-spacing:.01em}
+tbody tr{transition:background .12s} tbody tr:hover{background:#F6F9F8} td{padding:.75rem .6rem}
+
+/* claims + timeline polish */
+.claim{padding:.9rem 0}
+.claim[aria-pressed=true]{border-radius:8px}
+.timeline{border-left:2px solid var(--line)}
+.timeline li{padding-bottom:1.3rem}
+.timeline blockquote{border-left:3px solid var(--marker);border-radius:6px;background:#F3F6F5}
+.excerpt{border-radius:8px;background:#F3F6F5}
+.hexv{border-radius:8px}
+.chips{border:1px solid var(--line);border-radius:10px}
+.tag{font-weight:600;letter-spacing:.01em}
+
+/* the one moment: the proven-claims verdict */
+.verdict b{font-size:2.1rem;font-weight:800;letter-spacing:-.02em}
+.toast{border-radius:10px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5)}
+
+/* login */
+.login-story{background:linear-gradient(160deg,#FFFFFF 0,#F1F5F4 100%)}
+.login-story h1{font-weight:800}
+.proof{border:1px solid var(--line);box-shadow:var(--shadow);border-radius:12px;background:#fff}
+.proof .row+.row{border-top:1px solid var(--line)}
+
+@media (max-width:900px){.flow{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.flow{grid-template-columns:1fr} h1{font-size:1.8rem} .rail nav a{padding:.5rem .6rem}}

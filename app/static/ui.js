@@ -79,11 +79,26 @@
     ["overview", "Overview"], ["evidence", "Evidence"], ["timeline", "Timeline"],
     ["conflicts", "Conflicts"], ["people", "Entities"], ["anomalies", "Log anomalies"], ["analyst", "AI analyst"], ["integrity", "Integrity and export"], ["settings", "AI settings"]
   ];
+  var ICONS = {
+    overview: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+    evidence: "M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z",
+    timeline: "M12 3v18M12 7h6M12 12H6M12 17h6",
+    conflicts: "M12 3l10 18H2zM12 10v5M12 18v.5",
+    people: "M16 11a4 4 0 1 0-8 0M4 20c0-3 3.5-5 8-5s8 2 8 5",
+    anomalies: "M3 12h4l3-8 4 16 3-8h4",
+    analyst: "M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z",
+    integrity: "M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6zM9 12l2 2 4-4",
+    settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM3 12h2M19 12h2M12 3v2M12 19v2"
+  };
+  function icon(name) {
+    var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name] || ""); svg.appendChild(p); return svg;
+  }
   function renderNav(active) {
     var nav = clear(document.getElementById("nav"));
     VIEWS.forEach(function (v) {
       var count = v[0] === "evidence" ? state.counts.evidence : v[0] === "conflicts" ? state.counts.issues : null;
-      nav.appendChild(h("a", { href: "#" + v[0], "aria-current": v[0] === active ? "page" : null }, v[1],
+      nav.appendChild(h("a", { href: "#" + v[0], "aria-current": v[0] === active ? "page" : null }, icon(v[0]), v[1],
         count != null ? h("span", { class: "count", text: count }) : null));
     });
   }
@@ -118,6 +133,13 @@
       box.appendChild(h("span", { text: s.ready ? s.provider + " / " + s.model : "Not configured" }));
     }).catch(function () {});
 
+    var has = state.evidence.length > 0;
+    var steps = [["Add evidence", "Chats, e-mails, logs, documents.", "#overview", has], ["Review conflicts", "Where exhibits disagree.", "#conflicts", false],
+      ["Ask the AI analyst", "Every answer is quote-checked.", "#analyst", false], ["Export the dossier", "Hashes, timeline, certificate draft.", "#integrity", false]];
+    var nextIdx = has ? 1 : 0;
+    main.appendChild(h("ol", { class: "flow" }, steps.map(function (st, i) {
+      return h("li", { class: (i === 0 && has ? "done" : "") + (i === nextIdx ? " next" : "") }, h("a", { href: st[2] }, h("span", { class: "no", text: i === 0 && has ? "\u2713" : i + 1 }), h("strong", { text: st[0] }), h("span", { class: "d", text: st[1] })));
+    })));
     var add = sheet(state.evidence.length ? "Add more evidence" : "Add evidence");
     uploadPanel(add);
     var sample = h("button", { class: "btn quiet", type: "button" }, "Load synthetic sample case");
