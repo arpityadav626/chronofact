@@ -5,19 +5,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Case workbench - ChronoFact</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/ui.css?v=32">
+<link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=Red+Hat+Display:wght@600;700&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<link rel="stylesheet" href="/static/ui.css?v=40">
 </head>
 <body>
 <div class="shell">
   <aside class="rail">
-    <div class="brand"><span class="tent" aria-hidden="true">1</span> ChronoFact</div>
-    <nav id="nav" aria-label="Case sections"></nav>
-    <div class="who"><span class="muted" style="color:#9FB3BA">Signed in as</span><b id="who">-</b><span id="role" style="opacity:.8"></span><br><span class="sizes" aria-label="Text size"><button id="sz-" type="button" aria-label="Smaller text">A-</button><button id="sz+" type="button" aria-label="Larger text">A+</button></span> <button id="out" type="button">Sign out</button></div>
+    <div class="rail-top">
+      <div class="brandrow"><span class="logo"><span class="ms" aria-hidden="true">schedule</span></span>
+        <div class="brandtxt"><b>ChronoFact</b><small>SUTRAM 2026</small></div></div>
+      <div class="casebox"><small>Active case</small><div class="casepick" id="casename">Current case</div></div>
+      <nav id="nav" aria-label="Case navigation"></nav>
+    </div>
+    <div class="rail-bottom">
+      <div class="vault"><span class="ms" aria-hidden="true">lock</span><span id="vaultnote">Encrypted vault</span></div>
+      <div class="userrow"><span class="avatar" id="avatar" aria-hidden="true">?</span>
+        <div><b id="who">-</b><small id="role"></small></div>
+        <a class="iconbtn" href="#settings" aria-label="AI settings"><span class="ms" aria-hidden="true">settings</span></a></div>
+      <div class="rail-tools"><span class="sizes" aria-label="Text size"><button id="sz-" type="button" aria-label="Smaller text">A-</button> <button id="sz+" type="button" aria-label="Larger text">A+</button></span><button id="out" type="button">Sign out</button></div>
+    </div>
   </aside>
-  <main id="main" tabindex="-1"></main>
+  <div class="content">
+    <header class="topbar">
+      <nav class="crumb" aria-label="Breadcrumb"><span>Cases / <span id="crumbcase">Current case</span></span><span class="ms" aria-hidden="true">chevron_right</span><b id="crumbpage">Overview</b></nav>
+      <span class="chip" id="demochip" hidden>Synthetic demo data</span>
+    </header>
+    <main id="main" tabindex="-1"></main>
+  </div>
 </div>
 <div id="toast" class="toast" role="status" hidden></div>
-<script src="/static/ui.js?v=32"></script>
+<script src="/static/ui.js?v=40"></script>
 </body>
 </html>

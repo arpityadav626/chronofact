@@ -76,31 +76,23 @@
 
   // ---------------------------------------------------------------- navigation
   var VIEWS = [
-    ["overview", "Overview"], ["evidence", "Evidence"], ["timeline", "Timeline"],
-    ["conflicts", "Conflicts"], ["people", "Entities"], ["anomalies", "Log anomalies"], ["analyst", "AI analyst"], ["integrity", "Integrity and export"], ["settings", "AI settings"]
+    ["overview", "Overview"], ["evidence", "Evidence"], ["analyst", "AI analyst"], ["timeline", "Timeline"],
+    ["conflicts", "Conflicts"], ["people", "Entities"], ["anomalies", "Log anomalies"], ["integrity", "Audit log"], ["export", "Export"], ["settings", "AI settings"]
   ];
-  var ICONS = {
-    overview: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
-    evidence: "M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z",
-    timeline: "M12 3v18M12 7h6M12 12H6M12 17h6",
-    conflicts: "M12 3l10 18H2zM12 10v5M12 18v.5",
-    people: "M16 11a4 4 0 1 0-8 0M4 20c0-3 3.5-5 8-5s8 2 8 5",
-    anomalies: "M3 12h4l3-8 4 16 3-8h4",
-    analyst: "M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z",
-    integrity: "M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6zM9 12l2 2 4-4",
-    settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM3 12h2M19 12h2M12 3v2M12 19v2"
-  };
-  function icon(name) {
-    var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
-    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name] || ""); svg.appendChild(p); return svg;
-  }
+  var ICONS = { overview: "dashboard", evidence: "folder_open", analyst: "psychology", timeline: "timeline", conflicts: "warning",
+    people: "group", anomalies: "monitoring", integrity: "receipt_long", export: "archive", settings: "settings" };
+  function ms(name) { return h("span", { class: "ms", "aria-hidden": "true", text: name }); }
   function renderNav(active) {
     var nav = clear(document.getElementById("nav"));
     VIEWS.forEach(function (v) {
+      if (v[0] === "settings") return;
       var count = v[0] === "evidence" ? state.counts.evidence : v[0] === "conflicts" ? state.counts.issues : null;
-      nav.appendChild(h("a", { href: "#" + v[0], "aria-current": v[0] === active ? "page" : null }, icon(v[0]), v[1],
-        count != null ? h("span", { class: "count", text: count }) : null));
+      nav.appendChild(h("a", { href: "#" + v[0], "aria-current": v[0] === active ? "page" : null },
+        h("span", { class: "l" }, ms(ICONS[v[0]]), v[1]),
+        count ? h("span", { class: "badge" + (v[0] === "conflicts" ? " warn" : ""), text: count }) : null));
     });
+    var crumb = document.getElementById("crumbpage");
+    if (crumb) crumb.textContent = (VIEWS.filter(function (v) { return v[0] === active; })[0] || [0, "Overview"])[1];
   }
   function route() {
     var name = (location.hash || "#overview").slice(1);
@@ -428,7 +420,7 @@
 
   // ---------------------------------------------------------------- integrity
   views.integrity = function () {
-    page("Integrity", "Prove the exhibits and the log have not changed since they arrived.");
+    page("Audit log and integrity", "Prove the exhibits and the log have not changed since they arrived.");
     var s = sheet("Check the vault"); var out = h("div"); s.appendChild(out);
     var b1 = h("button", { class: "btn primary", type: "button" }, "Re-verify every exhibit");
     var b2 = h("button", { class: "btn", type: "button" }, "Check the audit log chain");
@@ -487,6 +479,52 @@
     if (state.me && state.me.role === "examiner") dangerZone();
   };
 
+  views.export = function () {
+    clear(main); main.focus({ preventScroll: true });
+    var go = h("button", { class: "btn primary", type: "button" }, ms("archive"), "Prepare evidence bundle");
+    go.addEventListener("click", function () {
+      go.disabled = true; download("/api/dossier", "chronofact-dossier.zip").then(function () { toast("Evidence bundle downloaded."); })
+        .catch(function (e) { toast(e.message, true); }).then(function () { go.disabled = false; });
+    });
+    main.appendChild(h("section", { class: "card head" },
+      h("div", null, h("div", { class: "row" }, h("h1", { text: "Evidence bundle review" }), h("span", { class: "pill warn", text: "Unsigned draft" })),
+        h("p", { class: "small muted", style: "margin:0", text: "Review the draft and supporting records before use. Exporting records does not certify legal admissibility or replace human sign-off." })), go));
+    if (!state.evidence.length) { var e0 = sheet("Nothing to export yet"); e0.appendChild(h("p", { text: "Add exhibits first, then come back to review the bundle." })); e0.appendChild(h("a", { class: "btn", href: "#overview" }, "Go to overview")); return; }
+    var split = h("section", { class: "split" }), left = h("div"), right = h("div", { class: "card" });
+    split.appendChild(left); split.appendChild(right); main.appendChild(split);
+    left.appendChild(h("article", { class: "card" }, h("p", { class: "muted small", html: null }, h("span", { class: "spinner" }), " Preparing the review...")));
+    right.appendChild(h("p", { class: "muted small" }, h("span", { class: "spinner" }), " Loading the certificate draft..."));
+    Promise.all([api("/api/timeline"), api("/api/audit/verify"), api("/api/certificate/bsa63")]).then(function (r) {
+      var tl = (r[0].timeline_events || []).length, au = r[1], cert = r[2], n = state.evidence.length, k = state.issues.length;
+      var items = [
+        ["ok", "check_circle", "Exhibit fingerprints", "SHA-256 and SHA-3 manifest for " + n + " exhibit" + (n === 1 ? "" : "s"), "manifest.csv"],
+        ["ok", "check_circle", "Chronological timeline", tl + " dated event" + (tl === 1 ? "" : "s"), "timeline.csv"],
+        [k ? "warn" : "ok", k ? "warning" : "check_circle", "Conflict report", k ? k + " open discrepanc" + (k === 1 ? "y" : "ies") + " to review" : "No conflicts flagged by the rules", "conflicts_briefing.txt"],
+        [au.status === "CHAIN_INTACT" ? "ok" : "warn", au.status === "CHAIN_INTACT" ? "check_circle" : "warning", "Tamper-evident audit log", au.entries_checked + " chained actions" + (au.status === "CHAIN_INTACT" ? ", chain intact" : ", CHAIN BROKEN"), "audit_log.csv"],
+        ["ok", "check_circle", "Case Merkle root", "One hash that binds every exhibit", "merkle.json"],
+        ["na", "description", "BSA Section 63(4) certificate draft", "Unsigned template requiring human completion", "bsa63_certificate_DRAFT.json"]];
+      clear(left);
+      var list = h("ul", { class: "bundle" }, items.map(function (it) {
+        return h("li", null, h("div", { class: "it" }, h("span", { class: "ms " + it[0], "aria-hidden": "true", text: it[1] }), h("div", null, h("b", { text: it[2] }), h("span", { class: "s", text: it[3] }))), h("span", { class: "f", text: it[4] }));
+      }));
+      left.appendChild(h("article", { class: "card" }, h("div", { class: "head", style: "border-bottom:1px solid var(--outline);padding-bottom:.6rem;margin-bottom:.4rem" }, h("h3", { text: "Bundle contents", style: "border:0;margin:0;padding:0" }), h("span", { class: "pill ok", text: items.length + " files ready" })), list));
+      left.appendChild(h("div", { class: "signoff" }, ms("gpp_maybe"), h("div", null, h("b", { text: "Human sign-off required" }),
+        h("p", { text: "The certificate is an unsigned draft. A qualified person in lawful control of the device must check every statement and sign before any formal use. Fill in officer details under " }, h("a", { href: "#integrity", text: "Audit log" }), "."))));
+      clear(right);
+      var pa = cert.part_a || {}, pb = cert.part_b || {};
+      right.appendChild(h("div", { class: "head", style: "border-bottom:1px solid var(--outline);padding-bottom:.8rem;margin-bottom:1rem" },
+        h("div", null, h("span", { class: "pill warn", text: "Unsigned draft" }), h("h2", { text: "Certificate under Section 63(4), Bharatiya Sakshya Adhiniyam, 2023", style: "margin-top:.4rem" })),
+        h("span", { class: "chip", text: "Draft" })));
+      var box = h("div", { class: "cert" });
+      box.appendChild(h("p", { text: "CASE REFERENCE: " + (cert.case_number || "") }));
+      box.appendChild(h("p", { text: pa.statutory_declaration || "" }));
+      box.appendChild(h("p", { text: "SHA-256 fingerprints recorded at intake:\n" + (pb.schedule || []).map(function (x) { return "- " + x.filename + " : " + (x.sha256 || "").slice(0, 16) + "..." + (x.sha256 || "").slice(-8); }).join("\n") }));
+      box.appendChild(h("p", { text: "Case Merkle root: " + (cert.case_master_merkle_root || "") }));
+      box.appendChild(h("div", { class: "sig" }, h("span", { text: "Signature: [UNSIGNED DRAFT]" }), h("span", { text: "Date: [PENDING REVIEW]" })));
+      right.appendChild(box);
+    }).catch(function (e) { clear(left); clear(right); right.appendChild(h("div", { class: "notice bad", text: e.message })); });
+  };
+
   function dangerZone() {
     var d = sheet("Clear the case");
     d.appendChild(h("p", { class: "small", text: "Removes every exhibit, fact and conflict from the vault. The audit log is kept and records the reset. This cannot be undone." }));
@@ -543,6 +581,10 @@
     if (!v.valid) return signOut();
     state.me = v.user;
     document.getElementById("who").textContent = v.user.name || v.user.username;
+    document.getElementById("avatar").textContent = String(v.user.name || v.user.username || "?").trim().slice(0, 2).toUpperCase();
+    fetch("/api/auth/config").then(function (r) { return r.json(); }).then(function (c) {
+      if (c && c.demo_mode) { document.getElementById("demochip").hidden = false; document.getElementById("vaultnote").textContent = "Encrypted vault, local demo"; }
+    }).catch(function () {});
     document.getElementById("role").textContent = v.user.role === "examiner" ? "Lead examiner" : "Analyst";
     return loadBasics().then(route);
   }).catch(function (e) { main.appendChild(h("div", { class: "notice bad", text: "Could not load the workbench: " + e.message })); });
