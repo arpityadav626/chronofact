@@ -25,6 +25,11 @@ if errorlevel 1 (
 REM ---- local demo settings (public demo accounts, synthetic data only) ----
 set CHRONOFACT_ENV=development
 set CHRONOFACT_DEMO_MODE=true
+REM Fixed local login (overrides any CHRONOFACT_USER/PASSWORD left over in Windows environment variables)
+set CHRONOFACT_USER=examiner
+set CHRONOFACT_PASSWORD=ChronoFact-Local-2026
+set CHRONOFACT_ANALYST_USER=
+set CHRONOFACT_ANALYST_PASSWORD=
 if not defined CHRONOFACT_DATA_DIR set CHRONOFACT_DATA_DIR=%CD%\chronofact-data
 set CHRONOFACT_VAULT_KEY_B64=kUPIpkwEMr_-jsbuvNfCUdZIrAXE1X0OhNXhSt-tL08=
 
@@ -47,8 +52,7 @@ if not errorlevel 1 (
 
 echo.
 echo  ChronoFact v3 is starting at  http://127.0.0.1:8000
-echo  Demo login:  examiner / SecurePassMin16Chars!      (lead examiner)
-echo               analyst  / ChronoFact2026!            (analyst)
+echo  LOGIN:  username  examiner      password  ChronoFact-Local-2026
 echo  Press Ctrl+C to stop.
 echo.
 python run.py

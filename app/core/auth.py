@@ -135,6 +135,7 @@ def _build_registry() -> Dict[str, Dict[str, Any]]:
         name, pw = "examiner", secrets.token_urlsafe(14)
         add(name, pw, True, "examiner")
         print(f"[CHRONOFACT] No accounts configured. One-time login -> user: {name}  password: {pw}", file=sys.stderr)
+    print("[CHRONOFACT] Accounts loaded: " + ", ".join(sorted(users)) + " (demo_mode=" + str(DEMO_MODE) + ")", file=sys.stderr)
     return users
 
 
