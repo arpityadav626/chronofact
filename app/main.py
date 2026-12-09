@@ -60,6 +60,7 @@ from .legal.bsa_certificate import generate_bsa_section_63_certificate
 from .parsers.chat_parser import parse_chat_file
 from .parsers.csv_log_parser import parse_csv_log_file
 from .parsers.doc_text import extract_text
+from .engines.geo import build_geo
 from .parsers.email_parser import parse_eml_file
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -931,7 +932,9 @@ SAMPLE_FILES = {
     ),
     "telecom_cdr_tower.csv": (
         "timestamp,msisdn,cell_tower_id,azimuth,latitude,longitude,duration_sec\n"
+        "2025-09-12T14:10:05+05:30,+91-9876543210,GGN-C-112,240,28.4595,77.0266,120\n"
         "2025-09-12T15:27:12+05:30,+91-9876543210,DEL-S-041,120,28.5355,77.2732,45\n"
+        "2025-09-12T16:02:40+05:30,+91-9876543210,DEL-S-041,120,28.5355,77.2732,30\n"
     ),
 }
 
@@ -974,6 +977,13 @@ def evidence_hex(evidence_id: str, offset: int = 0, length: int = 512):
         rows.append({"offset": offset + i, "hex": " ".join(f"{b:02x}" for b in part),
                      "ascii": "".join(chr(b) if 32 <= b < 127 else "." for b in part)})
     return {"evidence_id": evidence_id, "total_bytes": len(raw), "offset": offset, "rows": rows}
+
+
+@protected.get("/api/geo")
+def geo_points():
+    with get_db() as conn:
+        facts = [dict(r) for r in conn.execute("SELECT * FROM extracted_facts WHERE fact_type = 'TELECOM_CDR'").fetchall()]
+    return build_geo(facts)
 
 
 @protected.get("/api/entities")

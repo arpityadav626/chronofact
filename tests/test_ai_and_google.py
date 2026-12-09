@@ -253,3 +253,18 @@ def test_compose_source_trims_and_labels():
     out = m._compose_source("Seized phone", "Android", "Suspect A", "Cellebrite", "x" * 500)
     assert out.startswith("Seized phone | device: Android; owner: Suspect A; tool: Cellebrite; notes: ")
     assert len(out) <= 500
+
+
+def test_geo_legs_and_implausible_speed():
+    from app.engines.geo import build_geo
+    def cdr(i, t, tower, lat, lon):
+        return {"id": f"F{i}", "evidence_id": "E1", "fact_type": "TELECOM_CDR", "locator": f"CSV row {i}", "actor": "+91-1", "t_min": t,
+                "raw_text": f"{t},+91-1,{tower},120,{lat},{lon},45"}
+    facts = [cdr(1, "2025-09-12T08:40:05+00:00", "A", 28.4595, 77.0266), cdr(2, "2025-09-12T09:57:12+00:00", "B", 28.5355, 77.2732),
+             cdr(3, "2025-09-12T10:07:12+00:00", "C", 19.0760, 72.8777),  # Mumbai 10 min later
+             {"id": "F9", "evidence_id": "E1", "fact_type": "TELECOM_CDR", "raw_text": "x,y,z", "t_min": "2025-09-12T10:00:00+00:00"}]
+    g = build_geo(facts)
+    assert len(g["points"]) == 3 and g["skipped_rows_without_coordinates"] == 1
+    assert g["points"][0]["time_ist"].startswith("12-Sep-2025 14:10")
+    assert g["legs"][0]["implausible"] is False and 20 < g["legs"][0]["distance_km"] < 40
+    assert g["legs"][1]["implausible"] is True and g["legs"][1]["speed_kmh"] > 1000

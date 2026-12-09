@@ -84,6 +84,7 @@ mark.span{background:#BFE6E2;color:var(--ink);padding:.05em .15em;border-radius:
 .topbar{background:var(--card);border-bottom:1px solid var(--outline);padding:.7rem 1.5rem;display:flex;align-items:center;gap:.9rem;flex-wrap:wrap}
 .crumb{display:flex;align-items:center;gap:.25rem;color:var(--ink-3);font-size:.85rem} .crumb b{color:var(--ink);font-weight:600} .crumb .ms{font-size:18px}
 .chip{display:inline-flex;padding:.15rem .55rem;border-radius:4px;background:var(--cont);border:1px solid var(--outline);color:var(--ink-2);font-size:.74rem;font-weight:600}
+main:focus,main:focus-visible{outline:none;box-shadow:none}
 main{flex:1;padding:1.5rem;max-width:1440px;width:100%;margin:0 auto}
 main>header{margin-bottom:1.25rem} main>header p{color:var(--ink-3);max-width:68ch;margin:.35rem 0 0;font-size:.92rem}
 .sheet,.card{background:var(--card);border:1px solid var(--outline);border-radius:var(--rl);padding:1.25rem;margin-bottom:1.25rem}

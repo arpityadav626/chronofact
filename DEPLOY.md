@@ -21,6 +21,21 @@ In `.env` set `LLM_PROVIDER=ollama` and `LLM_BASE_URL=http://ollama:11434`, then
 
 No Docker? `pip install -r requirements.txt`, install Ollama, `ollama pull llama3.1:8b`, set `LLM_PROVIDER=ollama`, run `python run.py`.
 
+## Render (free, for a hackathon demo link)
+
+Vercel and Cloudflare Pages cannot run this app (it needs a disk and a long-running server). Render can, using the `Dockerfile`.
+
+1. Push the repo to GitHub and merge the branch you want to show into `main` (or choose that branch in Render).
+2. On your own computer make a vault key: `python -c "import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"` and keep it private.
+3. Get a free Gemini API key at https://aistudio.google.com (Get API key).
+4. render.com, **New > Blueprint**, pick the repo. Render reads `render.yaml`.
+5. When it asks, fill in: `CHRONOFACT_VAULT_KEY_B64` (step 2), `CHRONOFACT_USER`, `CHRONOFACT_PASSWORD` (12+ characters), `GEMINI_API_KEY` (step 3).
+6. Open the `onrender.com` link, sign in, press **Load synthetic sample case**.
+
+Limits of the free plan: it sleeps after ~15 minutes without visits (the first request takes about a minute to wake it) and **its disk is wiped on every restart**, so uploaded exhibits disappear. Use only synthetic data. The Gemini API sends excerpts of exhibits to Google, which is why `LLM_ALLOW_CLOUD=true` is required.
+
+The local `gemini-web2api` relay cannot be reached from Render, so use the real Gemini API key there.
+
 ## 2. Google sign-in
 
 1. Google Cloud Console, APIs and Services, Credentials, **Create OAuth client ID**, type *Web application*.

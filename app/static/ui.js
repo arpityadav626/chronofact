@@ -76,10 +76,10 @@
 
   // ---------------------------------------------------------------- navigation
   var VIEWS = [
-    ["overview", "Overview"], ["evidence", "Evidence"], ["analyst", "AI analyst"], ["timeline", "Timeline"],
+    ["overview", "Overview"], ["evidence", "Evidence"], ["analyst", "AI analyst"], ["timeline", "Timeline"], ["geo", "Locations"],
     ["conflicts", "Conflicts"], ["people", "Entities"], ["anomalies", "Log anomalies"], ["integrity", "Audit log"], ["export", "Export"], ["settings", "AI settings"]
   ];
-  var ICONS = { overview: "dashboard", evidence: "folder_open", analyst: "psychology", timeline: "timeline", conflicts: "warning",
+  var ICONS = { overview: "dashboard", evidence: "folder_open", analyst: "psychology", timeline: "timeline", geo: "map", conflicts: "warning",
     people: "group", anomalies: "monitoring", integrity: "receipt_long", export: "archive", settings: "settings" };
   function ms(name) { return h("span", { class: "ms", "aria-hidden": "true", text: name }); }
   function renderNav(active) {
@@ -291,6 +291,73 @@
         s.appendChild(h("ul", { class: "small" }, i.benign_explanations.map(function (b) { return h("li", { text: b }); })));
       }
     });
+  };
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+    if (text != null) el.textContent = text;
+    return el;
+  }
+  views.geo = function () {
+    page("Locations", "The cell towers that handled a phone's signal, in time order. A tower shows where the signal was handled, not exactly where the person stood.");
+    var s = sheet(); s.appendChild(h("p", { class: "muted" }, h("span", { class: "spinner" }), " Reading tower records..."));
+    api("/api/geo").then(function (g) {
+      clear(s); var pts = g.points || [];
+      if (!pts.length) {
+        s.appendChild(h("p", { text: "No tower coordinates found. Upload a call-record CSV with columns timestamp, msisdn, cell_tower_id, azimuth, latitude, longitude." }));
+        if (g.skipped_rows_without_coordinates) s.appendChild(h("p", { class: "small muted", text: g.skipped_rows_without_coordinates + " call records had no readable coordinates." }));
+        return;
+      }
+      var W = 760, H = 420, pad = 70;
+      var lats = pts.map(function (p) { return p.lat; }), lons = pts.map(function (p) { return p.lon; });
+      var minLat = Math.min.apply(null, lats), maxLat = Math.max.apply(null, lats), minLon = Math.min.apply(null, lons), maxLon = Math.max.apply(null, lons);
+      var k = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180);
+      var spanX = Math.max((maxLon - minLon) * k, 0.01), spanY = Math.max(maxLat - minLat, 0.01);
+      var sc = Math.min((W - 2 * pad) / spanX, (H - 2 * pad) / spanY);
+      var offX = (W - spanX * sc) / 2, offY = (H - spanY * sc) / 2;
+      function X(lon) { return offX + (lon - minLon) * k * sc; }
+      function Y(lat) { return H - offY - (lat - minLat) * sc; }
+      var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Plot of cell towers in time order", style: "width:100%;height:auto;background:var(--low);border:1px solid var(--outline);border-radius:12px" });
+      for (var gx = 1; gx < 8; gx++) svg.appendChild(svgEl("line", { x1: gx * W / 8, y1: 0, x2: gx * W / 8, y2: H, stroke: "#E4E2DA", "stroke-width": 1 }));
+      for (var gy = 1; gy < 5; gy++) svg.appendChild(svgEl("line", { x1: 0, y1: gy * H / 5, x2: W, y2: gy * H / 5, stroke: "#E4E2DA", "stroke-width": 1 }));
+      var legByKey = {}; (g.legs || []).forEach(function (l) { legByKey[l.msisdn + "|" + l.from_time_ist + "|" + l.to_time_ist] = l; });
+      for (var i = 1; i < pts.length; i++) {
+        var a = pts[i - 1], b = pts[i]; if (a.msisdn !== b.msisdn) continue;
+        var bad = (legByKey[a.msisdn + "|" + a.time_ist + "|" + b.time_ist] || {}).implausible;
+        if (a.lat === b.lat && a.lon === b.lon) continue;
+        svg.appendChild(svgEl("line", { x1: X(a.lon), y1: Y(a.lat), x2: X(b.lon), y2: Y(b.lat), stroke: bad ? "#A82020" : "#0F6E6E", "stroke-width": 2, "stroke-dasharray": bad ? "6 5" : "none", opacity: .8 }));
+      }
+      var towers = {}, order = [];
+      pts.forEach(function (p, idx) { var key = p.tower + "|" + p.lat + "|" + p.lon; if (!towers[key]) { towers[key] = { p: p, n: order.length + 1, visits: 0 }; order.push(key); } towers[key].visits++; p.n = towers[key].n; });
+      order.forEach(function (key) {
+        var t = towers[key], cx = X(t.p.lon), cy = Y(t.p.lat);
+        svg.appendChild(svgEl("circle", { cx: cx, cy: cy, r: 15, fill: "#0F6E6E" }));
+        svg.appendChild(svgEl("text", { x: cx, y: cy + 5, "text-anchor": "middle", fill: "#fff", "font-size": 14, "font-weight": 700 }, t.n));
+        svg.appendChild(svgEl("text", { x: cx, y: cy - 22, "text-anchor": "middle", fill: "#1B1B1D", "font-size": 12, "font-weight": 600 }, t.p.tower + (t.visits > 1 ? " (x" + t.visits + ")" : "")));
+      });
+      s.appendChild(svg);
+      s.appendChild(h("p", { class: "small muted", style: "margin-top:.6rem", text: g.note }));
+      var bad = (g.legs || []).filter(function (l) { return l.implausible; });
+      s.appendChild(h("div", { class: "notice " + (bad.length ? "warn" : "ok"), style: "margin-top:.8rem" },
+        bad.length ? bad.length + " movement" + (bad.length === 1 ? "" : "s") + " between towers would need an impossible speed. Check the clocks and the carrier records before relying on this." : "No movement between towers needed an impossible speed."));
+
+      var t1 = sheet("Tower records in time order");
+      t1.appendChild(h("div", { class: "tbl-wrap" }, h("table", null, h("thead", null, h("tr", null, ["#", "Time (IST)", "Phone", "Tower", "Position", "Seconds", ""].map(function (x) { return h("th", { text: x }); }))),
+        h("tbody", null, pts.map(function (p) {
+          return h("tr", null, h("td", { class: "exno" }, h("span", { class: "tent", text: p.n })), h("td", { text: p.time_ist }), h("td", { class: "raw", text: p.msisdn }), h("td", { text: p.tower }),
+            h("td", { class: "raw", text: p.lat.toFixed(4) + ", " + p.lon.toFixed(4) }), h("td", { text: p.duration_sec || "" }),
+            h("td", null, h("a", { href: "https://www.openstreetmap.org/?mlat=" + p.lat + "&mlon=" + p.lon + "#map=14/" + p.lat + "/" + p.lon, target: "_blank", rel: "noopener noreferrer", text: "Open in OpenStreetMap" })));
+        })))));
+      if ((g.legs || []).length) {
+        var t2 = sheet("Movement between towers");
+        t2.appendChild(h("div", { class: "tbl-wrap" }, h("table", null, h("thead", null, h("tr", null, ["From", "To", "Distance", "Time", "Speed", ""].map(function (x) { return h("th", { text: x }); }))),
+          h("tbody", null, g.legs.map(function (l) {
+            return h("tr", null, h("td", { text: l.from_tower + " at " + l.from_time_ist }), h("td", { text: l.to_tower + " at " + l.to_time_ist }), h("td", { text: l.distance_km + " km" }),
+              h("td", { text: l.minutes + " min" }), h("td", { text: l.speed_kmh == null ? "-" : l.speed_kmh + " km/h" }), h("td", null, l.implausible ? h("span", { class: "pill bad", text: "Impossible speed" }) : h("span", { class: "pill ok", text: "Possible" })));
+          })))));
+      }
+    }).catch(function (e) { clear(s); s.appendChild(h("div", { class: "notice bad", text: e.message })); });
   };
 
   views.people = function () {
