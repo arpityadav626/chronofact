@@ -97,3 +97,36 @@ def test_alibi_rule_uses_assumed_zone_and_is_forward_looking():
     hits = [i for i in detect_inconsistencies([chat, before, after], []) if i["rule_id"] == "RULE_ALIBI_VS_SERVER_LOG"]
     assert len(hits) == 1 and hits[0]["fact_ids"][1] == "L1" and "timezone_assumption" in hits[0]
     assert not [i for i in detect_inconsistencies([chat, before], []) if i["rule_id"] == "RULE_ALIBI_VS_SERVER_LOG"]
+
+
+def test_cdr_tower_feeds_geographic_rule():
+    chat = {"id": "C1", "fact_type": "CHAT_MESSAGE", "locator": "L1", "tz_basis": "assumed_local_no_offset",
+            "raw_text": "[12/09/2025, 15:20:10] V: I am at home in Mumbai right now",
+            "t_min": "2025-09-12T01:20:10+00:00", "t_max": "2025-09-13T03:20:10+00:00"}
+    def cdr(ts):
+        return {"id": "T1", "fact_type": "TELECOM_CDR", "locator": "CSV row 1", "actor": "+91-9876543210",
+                "t_min": ts, "t_max": ts, "tz_basis": "server_log_explicit_utc", "time_reliability": "x",
+                "raw_text": f"{ts},+91-9876543210,DEL-S-041,120,28.5355,77.2732,45",
+                "display_text": f"CDR | timestamp={ts} | msisdn=+91-9876543210 | cell_tower_id=DEL-S-041 | azimuth=120 | latitude=28.5355 | longitude=77.2732 | duration_sec=45"}
+    hit = [i for i in detect_inconsistencies([chat, cdr("2025-09-12T09:57:12+00:00")], [])
+           if i["rule_id"] == "RULE_GEOGRAPHIC_IMPOSSIBILITY"]
+    assert len(hit) == 1 and "tower" in hit[0]["geo_telemetry"]["network_location"]["city"].lower()
+    assert not [i for i in detect_inconsistencies([chat, cdr("2025-09-12T14:57:12+00:00")], [])
+                if i["rule_id"] == "RULE_GEOGRAPHIC_IMPOSSIBILITY"]  # 5 h later: plausible travel
+
+
+def test_vault_roundtrip_and_tamper(tmp_path):
+    import base64, os
+    from app.core import vault
+    os.environ["CHRONOFACT_VAULT_KEY_B64"] = vault.generate_vault_key()
+    p = tmp_path / "EV-ABCD1234_test.txt"
+    assert vault.store(p, "EV-ABCD1234", b"secret evidence") is True
+    assert b"secret evidence" not in p.read_bytes() and vault.load(p) == b"secret evidence"
+    raw = bytearray(p.read_bytes()); raw[-1] ^= 1; p.write_bytes(bytes(raw))
+    with pytest.raises(vault.VaultError):
+        vault.load(p)
+    q = tmp_path / "EV-FFFF0000_swap.txt"
+    q.write_bytes(bytes(raw[:-1]) + bytes([raw[-1] ^ 1]))  # valid ciphertext moved to another exhibit id
+    with pytest.raises(vault.VaultError):
+        vault.load(q)
+    del os.environ["CHRONOFACT_VAULT_KEY_B64"]

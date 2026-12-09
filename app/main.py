@@ -11,7 +11,9 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import sqlite3
+import tempfile
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -37,6 +39,7 @@ from .core.database import get_db, init_db
 from .core.forensic_hasher import (
     ForensicHashEngine, ForensicIntegrityViolationError, MerkleTreeEngine, verify_case_integrity,
 )
+from .core import vault
 from .core.safety import build_fts_query, resolve_inside, sanitize_filename
 from .core.security import add_security_headers, rate_limit_middleware
 from .engines.entity_extractor import extract_all_entities
@@ -207,11 +210,13 @@ def process_evidence_ingestion(
     now_utc = datetime.now(timezone.utc).isoformat()
     ftype = _type_from_extension(safe_name)
 
-    with open(file_path, "xb") as f_out:  # 'x': never overwrite an existing exhibit
-        f_out.write(file_bytes)
+    encrypted = vault.store(file_path, evidence_id, file_bytes)  # exclusive create; AES-256-GCM when a key is set
+    parse_dir = tempfile.mkdtemp(prefix="cf_parse_")
+    parse_path = Path(parse_dir) / safe_name
+    parse_path.write_bytes(file_bytes)  # short-lived plaintext copy for the parsers only
 
     try:
-        digest = ForensicHashEngine.compute_dual_hash(file_path, evidence_id=evidence_id, preserve_timestamps=True)
+        digest = ForensicHashEngine.compute_dual_hash_bytes(file_bytes, evidence_id=evidence_id, filename=safe_name)
         sha256_hash, sha3_256_hash, file_size = digest.sha256, digest.sha3_256, digest.size_bytes
 
         with get_db() as conn:
@@ -245,13 +250,13 @@ def process_evidence_ingestion(
                                     "size_bytes": file_size, "sha3_256": sha3_256_hash})
 
                 if ftype == "EMAIL":
-                    extracted_facts = parse_eml_file(file_path, evidence_id)["facts"]
+                    extracted_facts = parse_eml_file(parse_path, evidence_id)["facts"]
                 elif ftype == "CHAT_EXPORT":
-                    extracted_facts = parse_chat_file(file_path, evidence_id)["facts"]
+                    extracted_facts = parse_chat_file(parse_path, evidence_id)["facts"]
                 elif ftype == "SERVER_LOG":
-                    extracted_facts = parse_csv_log_file(file_path, evidence_id)["facts"]
+                    extracted_facts = parse_csv_log_file(parse_path, evidence_id)["facts"]
                 else:
-                    raw_txt = file_path.read_text(encoding="utf-8", errors="replace")
+                    raw_txt = file_bytes.decode("utf-8", errors="replace")
                     extracted_facts = [{
                         "id": f"F-DOC-{uuid.uuid4().hex[:8]}",
                         "evidence_id": evidence_id,
@@ -284,10 +289,13 @@ def process_evidence_ingestion(
                     "sha256": sha256_hash,
                     "sha3_256": sha3_256_hash,
                     "facts_extracted": len(extracted_facts),
+                    "encrypted_at_rest": encrypted,
                 }
     except BaseException:
         file_path.unlink(missing_ok=True)  # transaction rolled back -> do not leave an orphan exhibit
         raise
+    finally:
+        shutil.rmtree(parse_dir, ignore_errors=True)
 
     if duplicate:
         file_path.unlink(missing_ok=True)  # the identical exhibit is already vaulted
@@ -350,7 +358,10 @@ def inspect_evidence_file(evidence_id: str):
     if not file_path.is_file():
         # Never substitute made-up bytes: a missing exhibit is itself a chain-of-custody failure.
         raise HTTPException(410, "Exhibit file is missing from the vault - treat as an integrity violation and escalate.")
-    raw_bytes = file_path.read_bytes()
+    try:
+        raw_bytes = vault.load(file_path)
+    except vault.VaultError as exc:
+        raise HTTPException(409, f"Exhibit cannot be decrypted/authenticated: {exc}. Treat as an integrity violation.")
 
     magic_hex = " ".join(f"{b:02X}" for b in raw_bytes[:8])
     anomalies: List[Dict[str, Any]] = []
@@ -482,13 +493,20 @@ class QueryRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=1000)
 
 
+def _safe_text(p: Path) -> str:
+    try:
+        return vault.load(p).decode("utf-8", errors="replace")
+    except vault.VaultError:
+        return ""
+
+
 def _vault_text_map(with_filename: bool = False) -> Dict[str, str]:
     with get_db() as conn:
         items = [dict(r) for r in conn.execute("SELECT id, storage_path FROM evidence_items").fetchall()]
     vault_map: Dict[str, str] = {}
     for ev in items:
         p = Path(ev["storage_path"])
-        vault_map[ev["id"]] = p.read_text(encoding="utf-8", errors="replace") if p.is_file() else ""
+        vault_map[ev["id"]] = _safe_text(p) if p.is_file() else ""
     return vault_map
 
 
@@ -528,7 +546,7 @@ def _rebuild_rag_index() -> Dict[str, int]:
         p = Path(ev["storage_path"])
         if not p.is_file():
             continue
-        for line_no, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+        for line_no, line in enumerate(_safe_text(p).splitlines(), start=1):
             if line.strip():
                 documents.append({"id": f"CHUNK-{counter}", "text": line,
                                   "metadata": {"evidence_id": ev["id"], "filename": ev.get("filename"), "line": line_no}})

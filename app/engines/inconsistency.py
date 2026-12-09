@@ -112,7 +112,7 @@ class InconsistencyRadarEngine:
 
         # Partition facts by modality
         chat_facts = [f for f in facts if f.get("fact_type") in ["CHAT_MESSAGE", "CHAT_EXPORT"]]
-        log_facts = [f for f in facts if f.get("fact_type") in ["SERVER_LOG_EVENT", "SERVER_LOG", "AUTH_EVENT", "FILE_TRANSFER"]]
+        log_facts = [f for f in facts if f.get("fact_type") in ["TELECOM_CDR", "SERVER_LOG_EVENT", "SERVER_LOG", "AUTH_EVENT", "FILE_TRANSFER"]]
         email_facts = [f for f in facts if f.get("fact_type") in ["EMAIL_MESSAGE", "EMAIL"]]
 
         # Rule 1: Alibi Claim vs Server Reality (Temporal / Behavioral Contradiction)

@@ -253,7 +253,7 @@ const SAMPLE_CASES = {
     fir_number: "FIR No. 088/2026",
     case_title: "State of Maharashtra v. Rajesh Sharma & Anr.",
     short_title: "State v. Rajesh Sharma",
-    court_name: "CHIEF METROPOLITAN MAGISTRATE COURT • CC/2026/3104",
+    court_name: "CHIEF METROPOLITAN MAGISTRATE COURT • CC/2026/3104 • SYNTHETIC ILLUSTRATION",
     police_station: "PS CYBER CRIME, BKC MUMBAI",
     statute: "BSA 2023 §63(4) • IT Act §66C/66D • BNS 2023 §318(4)",
     crime_category: "UPI Banking Trojan APK & Siphoning Syndicate",
@@ -262,15 +262,15 @@ const SAMPLE_CASES = {
     ground_reality: "Bearer token active on seized device IMEI with automated SMS OTP hook, validated by Dadar West Sector 2 BTS at 18:44 IST.",
     delta_text: "+148 km Location Clash • Zero-Latency SMS Relay (<500ms)",
     anomalies_label: "Telecom BTS Tower Conflict",
-    merkle_root: "de6f407d32f2058c98d00037935798e7026cbc19672ebbfead0feb1380cba9a9",
+    merkle_root: "fa541d102ce602c67b27d337d0fbb29182c0b6c4e1e54b2dcc15994c2f495da7",
     evidence: [
       {
         id: "EV-BKC01",
         filename: "trojan_payload.apk",
         file_type: "APPLICATION_PKG",
         size_bytes: 421800,
-        sha256: "9b2c8339c66c7070fc47f6442c985ad52c860c41c3490a59d4d777c978d182f1",
-        sha3_256: "36496c2831ddeedb8860c211e08138c8836e96a879be60758a0e04818a79c81f",
+        sha256: "b65145c2dc83910620c0d0b5851c880ab7d68523ad52ef5f821d6f49c656b316",
+        sha3_256: "1bed825943db1fdeb75a92bcaf91fbb4d3b72060a3d810eaf46ba032f4b8b2fc",
         uploaded_at: "14 Jan 2026, 09:20 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "Phone / Mobile Device",
@@ -282,8 +282,8 @@ const SAMPLE_CASES = {
         filename: "upi_gateway_webhook.json",
         file_type: "SERVER_LOG",
         size_bytes: 1240,
-        sha256: "a4c38f648e7980941190e024e2467b82b61e2ebc2f34b08e517483b67c11b2b6",
-        sha3_256: "8d2f389d34d45d678d21fa0dccbaa53f251c26dac4e55957a5c8c7f72c5ff369",
+        sha256: "2feab52191d8c8801ec25b3dd0adddcb5e034cab4074f548999242e2738eb1e1",
+        sha3_256: "fba6920327a99fdc5c6cc60596f07b10229c63629bc702dcaab01d6da7aad22c",
         uploaded_at: "14 Jan 2026, 09:25 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "NPCI Switch Gateway",
@@ -295,8 +295,8 @@ const SAMPLE_CASES = {
         filename: "cdr_tower_telemetry.csv",
         file_type: "TELECOM_CDR",
         size_bytes: 46080,
-        sha256: "c63c5e4929096b50491cf6c7a2abc09a58a1a398333380217ed8aa52c4bbc258",
-        sha3_256: "f9af3e26a14cdea26d74c3268827a95f56aae4609a389e2a0b6d6c4964c848ad",
+        sha256: "f8b6d33a5667c8a81821b409fb80235d56734d92ff3a991551b38bfbad7324df",
+        sha3_256: "27ac6bd0228d38f7299a99633957c76a1f5fe7e7e271358c2ac7da353a7a9e3a",
         uploaded_at: "14 Jan 2026, 09:30 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "Airtel LSA BTS Tower",
@@ -308,8 +308,8 @@ const SAMPLE_CASES = {
         filename: "sms_forwarder_sqlite.db",
         file_type: "DATABASE",
         size_bytes: 524288,
-        sha256: "51260cdc2efda42b08157e58fd7fb63c49f02531dc63e0a9a6f954bd003312e5",
-        sha3_256: "bc1603358a052874fdd382a04bebf124dfedda35140772fc6fcd86d8dba5bbfd",
+        sha256: "4393775b497f932fcf86db17865ebc49e4b690631b6c15a2b9a4976e5afdb200",
+        sha3_256: "8f34a79e37cf224ad489c561f2fd5a83b52014645d99a9f5686bbc9bd0a48c24",
         uploaded_at: "14 Jan 2026, 09:35 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "Phone SQLite Cache",
@@ -423,7 +423,7 @@ const SAMPLE_CASES = {
     fir_number: "FIR No. 312/2026",
     case_title: "State of Karnataka v. Dr. Sameer Kulkarni",
     short_title: "State v. Dr. S. Kulkarni",
-    court_name: "SPECIAL CYBER & CBI COURT • CC/2026/9128",
+    court_name: "SPECIAL CYBER & CBI COURT • CC/2026/9128 • SYNTHETIC ILLUSTRATION",
     police_station: "CID CYBER CRIME PS, BENGALURU",
     statute: "BSA 2023 §63(4) • IT Act §66F (Cyber Terrorism) • BNS 2023 §324(4)",
     crime_category: "Hospital ICU Network Ransomware & $MFT Timestomping",
@@ -432,15 +432,15 @@ const SAMPLE_CASES = {
     ground_reality: "Sysmon Event 4624 confirms Interactive Physical Console Logon (Type 2). $MFT $STANDARD_INFORMATION antedated by 760 days.",
     delta_text: "760-Day $MFT Antedating • Interactive Console Logon",
     anomalies_label: "NTFS $MFT Timestomp Detected",
-    merkle_root: "64d52b93ad6f21f5a61900351d2e06a0d523d73ace293c0fab11560fdedef470",
+    merkle_root: "3efe978bdae12356c3ee100bc36639aa7d94102af27c26ae7e3f2b0a6aa4f54f",
     evidence: [
       {
         id: "EV-KUL01",
         filename: "icu_server_mft_parsed.raw",
         file_type: "FILE_SYSTEM_IMAGE",
         size_bytes: 134217728,
-        sha256: "3d2a653a17414b44ed92fdb82782993af3bf941efed1b6b0f5cf406cc2964ae4",
-        sha3_256: "e567fca1220cf898427d33d67159522224f62e22d9610d5b8a45b601498994e5",
+        sha256: "7b657aff51f94071a9e40c977d215865416843a81d136eb3792cf9909afb54fa",
+        sha3_256: "f148dcebb303bd5b79dcb083e43195c3762faa83694803f86a594778121497f2",
         uploaded_at: "08 Feb 2026, 11:45 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "Windows Server 2022",
@@ -452,8 +452,8 @@ const SAMPLE_CASES = {
         filename: "lockbit_custom_binary.bin",
         file_type: "MALWARE_BINARY",
         size_bytes: 860160,
-        sha256: "e20bbe94f426a7c7d3ee51af0f8e6984266b1429d0c0d16af320b991557c4b89",
-        sha3_256: "0ee1cfc0340c91f9c1a9483f0ca669cb08a5066c8a22b505a12f02c5cef3da20",
+        sha256: "91ff4662aa3bee7c2f626e244d5c8a569d06e8dee83bcea8364a059b45142c1c",
+        sha3_256: "c9a2cd8181cd3bfa587e7cbb35505576e7043fc52b4879cb6507bf20a65a7501",
         uploaded_at: "08 Feb 2026, 11:50 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "Quarantine Sandbox VM",
@@ -465,8 +465,8 @@ const SAMPLE_CASES = {
         filename: "sysmon_eventlog.evtx",
         file_type: "SERVER_LOG",
         size_bytes: 14680064,
-        sha256: "739bd578aa9a571807df6a6a2fae6bbb6d72534bd75bc0842c05ee9fb3cc8046",
-        sha3_256: "9871314b38f0e792dff4371d9c5c7321b9b5960d51700dd60a9c495ba6e10317",
+        sha256: "0b4307fcd136b065f7c45eed05d32869df837f40e3cdac559891c0e22bc8a1a6",
+        sha3_256: "78b7740005c853e41ed16a58aac9f86f9fd1fca8c39c1313399c58ea59e5ffab",
         uploaded_at: "08 Feb 2026, 11:55 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "Domain Controller AD",
@@ -478,8 +478,8 @@ const SAMPLE_CASES = {
         filename: "monero_ransom_note.txt",
         file_type: "TEXT_DOCUMENT",
         size_bytes: 1843,
-        sha256: "9b6817136f343823566b721d994c8f7c8fd0225724626456d42d5ed64179d71a",
-        sha3_256: "2db6fc0b803fd687e9b8ba59747f8abfed7bee6229b136c0d00be4d7959385a7",
+        sha256: "482fa9a5c8ed670ad3a64e5f10253eea8cab2630ccf7c77aff81a6bad8341bd2",
+        sha3_256: "cb0a638dc61297e57667b62f3b2c92db0ba940d6680fdd80035fb3067af1e444",
         uploaded_at: "09 Feb 2026, 12:05 am",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "Hospital SAN Storage",
@@ -581,7 +581,7 @@ const SAMPLE_CASES = {
     fir_number: "FIR No. 156/2026",
     case_title: "State of NCT of Delhi v. Priyanka Verma & Ors.",
     short_title: "State v. Priyanka Verma",
-    court_name: "COURT OF ADDL SESSIONS JUDGE • CC/2026/5521",
+    court_name: "COURT OF ADDL SESSIONS JUDGE • CC/2026/5521 • SYNTHETIC ILLUSTRATION",
     police_station: "PS SPECIAL CELL (IFSO), DWARKA",
     statute: "BSA 2023 §63(4) • IT Act §66E/67A • BNS 2023 §308(2)",
     crime_category: "Generative AI Deepfake Sextortion & Defamation",
@@ -590,15 +590,15 @@ const SAMPLE_CASES = {
     ground_reality: "18 keyframes contain synthetic facial boundary warping; audio spectrogram displays 8.0 kHz cutoff and +420ms AV desync.",
     delta_text: "+420ms Audio-Video Desync • 18 Synthetic Keyframes",
     anomalies_label: "Synthetic Deepfake Jitter Grounded",
-    merkle_root: "5e3cc70fca66cc5a020b17ee27981b3213cd63aa20e4a655473574fde79285e6",
+    merkle_root: "180b7950e19cbb472f7000301f649bf9d6db53e17fdb95ccecdcd5a74f10f125",
     evidence: [
       {
         id: "EV-PV01",
         filename: "extortion_video_call.mp4",
         file_type: "VIDEO_RECORDING",
         size_bytes: 19293798,
-        sha256: "73a04e03d87944a73cf3b018351cf6b56d4beb09d845d2a57ca72d9de7e0fb60",
-        sha3_256: "0b2db1f217a9a05a74c7b337b5d01c88f6e4703f37128c31378a9d2d3f41f5df",
+        sha256: "45479b9090e5b8c8d377277e60425d1a2769b6e79ee43226303219216b53d1b9",
+        sha3_256: "1853740308fa031e5c073c3aec1ab0ab46ba8666feff6910343f0907445d454f",
         uploaded_at: "01 Mar 2026, 08:30 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "iPhone 15 Pro",
@@ -610,8 +610,8 @@ const SAMPLE_CASES = {
         filename: "voice_sample_spectrum.wav",
         file_type: "AUDIO_WAVEFORM",
         size_bytes: 6501171,
-        sha256: "d64c446726deacd6dbe7398e07cc03d4d30c7cb83087cef4ccaf6cda5a14a62f",
-        sha3_256: "e0a0efd961f6dab22c0f125c18949a5619774eb8649338bc035f22ae88f1f4ee",
+        sha256: "d025076cbc73a2aaa232916b1f9a738801e6e2e213c079cac0a6c23dda5ac3f4",
+        sha3_256: "e80f47026597c0b3ab7db706f73b5e4adea24eb49fcd58876636f29d08a81f45",
         uploaded_at: "01 Mar 2026, 08:35 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "Audio Extraction",
@@ -623,8 +623,8 @@ const SAMPLE_CASES = {
         filename: "crypto_usdt_ledger.csv",
         file_type: "BLOCKCHAIN_LOG",
         size_bytes: 8294,
-        sha256: "4952becd07da37d065f64e5992ab24b75a09bf309ba6305047fe228bddf540cb",
-        sha3_256: "9c6679509b7f6e6dd3539b4bf8ec472dfe584f72351b520d517bf9f7b922d003",
+        sha256: "0511e9c2bd4c702946b20ec9d0476e34cebbb516c76b8666932d3f0a7e76e651",
+        sha3_256: "492217c347066c62d02cb55681df10e376840b3e727544ced4e3cbd6e4763231",
         uploaded_at: "01 Mar 2026, 08:40 pm",
         integrity_status: "Hashed in browser (offline demo, not vaulted)",
         device_type: "TRC-20 Blockchain Node",
@@ -1975,7 +1975,7 @@ function evaluateQueryClientSide(query) {
         is_admissible: false,
         title: "PROMPT HALLUCINATION REJECTED",
         finding: `The asserted premise ('${token}') does not exist anywhere within the seized evidence vault.`,
-        legal_basis: "Zero token or byte span substring match in evidence vault. Assertion strictly inadmissible under BSA 2023 §63(4).",
+        legal_basis: "Zero token or byte span substring match in evidence vault. Assertion has no support in the exhibits and must not be cited.",
         claims: [{
           claim_text: `Asserted presence of ${token} in case evidence`,
           status: "REJECTED_HALLUCINATED_QUOTE",
@@ -1998,7 +1998,7 @@ function evaluateQueryClientSide(query) {
       is_admissible: true,
       title: "100% BYTE-GROUNDED ALIBI CONTRADICTION",
       finding: "Suspect Vikram Malhotra's alibi claim of being asleep with high fever is directly refuted by authenticated workstation logins from IP 192.168.1.105 and subsequent confidential file exports.",
-      legal_basis: "Mechanically verified through concurrent WhatsApp chat export and server access authentication log. Admissible under BSA 2023 §63(4).",
+      legal_basis: "Mechanically verified through concurrent WhatsApp chat export and server access authentication log. Verbatim match found in the exhibits; admissibility is for the court.",
       claims: [
         {
           claim_text: "Suspect claimed medical incapacitation and complete offline state on WhatsApp",
@@ -2145,16 +2145,16 @@ function evaluateQueryClientSide(query) {
       status: "VERIFIED_LEGAL_PROVENANCE",
       grounding_score: 100.0,
       is_admissible: true,
-      title: "100% CRYPTOGRAPHIC LEGAL PROVENANCE VERIFIED",
-      finding: "All seized exhibits satisfy NIST FIPS 180-4 and FIPS 202 dual-hash certification with Master Merkle Root 622b79b4ed9b8ffb8b850ce0c08e2cafbc3bc1171b0ed19041abf26148c2957d, supporting Section 63(4) of Bharatiya Sakshya Adhiniyam, 2023.",
-      legal_basis: "Zero byte alteration confirmed across local immutable storage. Unbroken chain of custody verified.",
+      title: "HASH & CUSTODY RECORD SUMMARY",
+      finding: "All seized exhibits carry recorded SHA-256 and SHA3-256 digests with Master Merkle Root " + ((SAMPLE_CASES[currentCaseKey] || {}).merkle_root || "n/a") + ", supporting Section 63(4) of Bharatiya Sakshya Adhiniyam, 2023.",
+      legal_basis: "Digests were recorded at ingest. Run integrity verification to confirm that no byte has changed since.",
       claims: [
         {
-          claim_text: "Case exhibits conform to NIST FIPS 180-4 / FIPS 202 and BSA 2023 §63(4)",
+          claim_text: "Case exhibits carry SHA-256 / SHA3-256 digests and a Merkle root",
           evidence_id: "EV-MERKLE",
-          exact_quote: "Master Merkle Root: 622b79b4ed9b8ffb8b850ce0c08e2cafbc3bc1171b0ed19041abf26148c2957d",
+          exact_quote: "Master Merkle Root: " + ((SAMPLE_CASES[currentCaseKey] || {}).merkle_root || "n/a"),
           locator: "Root Block",
-          badge: "Cryptographic Custody Intact"
+          badge: "Digests recorded"
         }
       ],
       anchors: []
@@ -2192,12 +2192,12 @@ function renderVerificationResult(data) {
             </span>
           </div>
           <span class="text-xs font-mono font-bold text-rose-400 bg-rose-950/60 px-3 py-1 rounded-lg border border-rose-500/30">
-            Grounding Score: 0.0% &bull; Inadmissible under Law
+            Grounding Score: 0.0% &bull; No verbatim match
           </span>
         </div>
 
         <div class="space-y-1.5">
-          <h4 class="text-xs font-mono uppercase text-rose-400 font-bold tracking-wider">Judicial Finding</h4>
+          <h4 class="text-xs font-mono uppercase text-rose-400 font-bold tracking-wider">Finding</h4>
           <p class="text-sm text-rose-100 leading-relaxed font-sans font-medium">
             ${escapeHTML(data.finding || "The asserted premise does not appear in any seized evidence exhibits.")}
           </p>
@@ -2206,8 +2206,8 @@ function renderVerificationResult(data) {
         <div class="p-3.5 rounded-xl bg-[#0A0E18] border border-rose-500/30 text-xs font-mono text-rose-300 flex items-start gap-3">
           <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0 mt-0.5"></i>
           <div>
-            <span class="font-bold text-rose-200">Statutory Legal Bar (BSA 2023 §63(4)):</span>
-            <div class="mt-0.5 text-rose-300 leading-relaxed">${escapeHTML(data.legal_basis || "Zero token or byte span substring match in evidence vault. Assertion strictly inadmissible under law.")}</div>
+            <span class="font-bold text-rose-200">Why this was rejected:</span>
+            <div class="mt-0.5 text-rose-300 leading-relaxed">${escapeHTML(data.legal_basis || "Zero token or byte span substring match in evidence vault. Assertion has no support in the exhibits and must not be cited.")}</div>
           </div>
         </div>
       </div>
@@ -2288,7 +2288,7 @@ function renderVerificationResult(data) {
           </div>
           <div class="flex items-center gap-2">
             <span class="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-3 py-1 rounded-lg border border-emerald-500/30">
-              Grounding: ${data.grounding_score ?? 100}% &bull; Court Admissible
+              Grounding: ${data.grounding_score ?? 100}% &bull; Verbatim-verified
             </span>
           </div>
         </div>
@@ -2336,7 +2336,7 @@ function renderVerificationResult(data) {
         <div class="p-3.5 rounded-xl bg-[#0A0E18] border border-emerald-500/30 text-xs font-sans text-emerald-300 flex items-start gap-3">
           <i data-lucide="scale" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
           <div>
-            <span class="font-bold text-emerald-200">Statutory Admissibility Basis (BSA 2023 §63(4)):</span>
+            <span class="font-bold text-emerald-200">Legal context (BSA 2023 §63, for the court to decide):</span>
             <div class="mt-0.5 text-emerald-300 leading-relaxed">${escapeHTML(data.legal_basis || "Direct verbatim byte matches retrieved from vault exhibits under BSA 2023 §63(4). Mechanical verification passed with 0% semantic drift.")}</div>
           </div>
         </div>

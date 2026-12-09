@@ -22,7 +22,7 @@
   "Under **Section 63(4)**, electronic records submitted to Indian courts now require a mandatory dual certification:
   1. **Part A** signed by the lawful custodian of the computer system, and
   2. **Part B** signed by an authorized technical forensic examiner providing an immutable hash disclosure schedule.
-  Currently, over 40% of digital records fail judicial scrutiny because Cyber Crime Units and FSLs deal with heterogeneous logs—server CSVs, WhatsApp chats, MIME emails, and CDR azimuths—manually in Excel, leading to broken custody chains and contaminated evidence."
+  Digital records are often challenged in court, and Cyber Crime Units and FSLs deal with heterogeneous logs—server CSVs, WhatsApp chats, MIME emails, and CDR azimuths—manually in Excel, which risks broken custody chains and contaminated evidence. [ADD A CITED STATISTIC HERE ONLY IF YOU HAVE A SOURCE]"
 
 ---
 
@@ -43,11 +43,11 @@
   1. **NIST Dual-Hash & Merkle Trees** for quantum-resistant cryptographic custody.
   2. **Allen's Interval Temporal Algebra** for uncertainty-aware hyper-timelines.
   3. **Spatiotemporal Inconsistency Radar** for kinematic velocity-based alibi busting.
-  4. **Mechanical Citation Gate & BSA 2023 §63(4) Automation** for 100% court-admissible dossiers.
+  4. **Mechanical Citation Gate & BSA 2023 §63(4) Automation** for verbatim-verified dossiers.
 
 ---
 
-### Slide 5: Pillar 1 — Dual Cryptography & Tamper-Proof Merkle Proofs
+### Slide 5: Pillar 1 — Dual Cryptography & Tamper-Evident Merkle Proofs
 * **Key Point:**  
   "Integrity is the bedrock of forensics."
 * **Explanation:**  
@@ -96,12 +96,12 @@
 
 ---
 
-### Slide 10: Machine Learning Anomaly Engine & 100% Passing Tests
+### Slide 10: Machine Learning Anomaly Engine & Automated Tests
 * **Key Point:**  
   "Empirically validated and thoroughly tested."
 * **Explanation:**  
   - "Our unsupervised **IsolationForest** log anomaly engine scores critical operations (e.g. SCP exfiltration weighted at 0.75), off-hours windows, burst rates, and external IPs, providing clear factor attribution."
-  - "Our repository includes a rigorous automated test suite covering all cryptographic primitives, Allen's algebra, alibi kinematics, and ML scoring—all passing with 100% accuracy."
+  - "Our repository includes a rigorous automated test suite covering all cryptographic primitives, Allen's algebra, alibi kinematics, and ML scoring—all passing in our test run."
 
 ---
 
@@ -109,7 +109,7 @@
 * **Key Point:**  
   "Why ChronoFact matters for Indian cybersecurity and judicial infrastructure."
 * **Explanation:**  
-  - "Reduces forensic triage time by **90%**—turning days of manual Excel cross-matching into minutes."
-  - "**100% air-gapped and local**—zero risk of confidential data leaking to third-party commercial cloud APIs."
+  - "Aims to cut manual cross-matching of heterogeneous logs. [MEASURE IT: time a real exercise with and without the tool before quoting any percentage]"
+  - "**Runs fully locally (we are vendoring the web assets so it also works offline)**—zero risk of confidential data leaking to third-party commercial cloud APIs."
   - "Our roadmap includes direct integration with State FSL LIMS, hardware write-blocker telemetry, and e-Courts India API integration."
   - "Thank you, Sir and members of the jury. We are now open for questions and live demonstration."

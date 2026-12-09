@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0
+- AES-256-GCM vault is now actually used (exhibits encrypted at rest, ledger hashes taken over plaintext, tampered ciphertext -> 409). Key mandatory in production.
+- CDR tower coordinates feed the geographic-impossibility rule.
+- Demo cases: real hashes/roots for the Vikram case; other 3 cases labelled SYNTHETIC ILLUSTRATION; hard-coded roots and admissibility claims removed from scripted answers.
+- README walkthrough and speaker notes now match the shipped sample data; unsourced statistics replaced by placeholders.
+
 ## 2.0.0 (this hardening release)
 - Auth enforced on every API route; removed hard-coded accounts/JWT secret; scrypt hashes; login lockout; PyJWT.
 - Security headers + rate limiting actually registered; CORS no longer `*` with credentials.
