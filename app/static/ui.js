@@ -77,10 +77,10 @@
   // ---------------------------------------------------------------- navigation
   var VIEWS = [
     ["overview", "Overview"], ["evidence", "Evidence"], ["search", "Search"], ["analyst", "AI analyst"], ["timeline", "Timeline"], ["geo", "Locations"],
-    ["conflicts", "Conflicts"], ["people", "Entities"], ["anomalies", "Log anomalies"], ["integrity", "Audit log"], ["export", "Export"], ["settings", "AI settings"]
+    ["conflicts", "Conflicts"], ["people", "Entities"], ["graph", "Connections"], ["anomalies", "Log anomalies"], ["integrity", "Audit log"], ["export", "Export"], ["settings", "AI settings"]
   ];
   var ICONS = { overview: "dashboard", evidence: "folder_open", search: "search", analyst: "psychology", timeline: "timeline", geo: "map", conflicts: "warning",
-    people: "group", anomalies: "monitoring", integrity: "receipt_long", export: "archive", settings: "settings" };
+    people: "group", graph: "hub", anomalies: "monitoring", integrity: "receipt_long", export: "archive", settings: "settings" };
   function ms(name) { return h("span", { class: "ms", "aria-hidden": "true", text: name }); }
   function renderNav(active) {
     var nav = clear(document.getElementById("nav"));
@@ -148,7 +148,7 @@
     }
   };
 
-  var TYPES_HINT = "Chats (WhatsApp/Telegram export, .txt or .json), e-mails (.eml), logs and call records (.csv), documents (.pdf, .docx, .html, .md), up to 50 MB each.";
+  var TYPES_HINT = "Chats (WhatsApp/Telegram export, .txt or .json), e-mails (.eml), logs and call records (.csv), documents (.pdf, .docx, .html, .md), and scans or photos (.png, .jpg, .tif) when OCR is installed, up to 50 MB each.";
   function uploadPanel(host) {
     var staged = [];
     var input = h("input", { type: "file", multiple: true, class: "sr", id: "file", "aria-label": "Choose exhibit files" });
@@ -183,7 +183,8 @@
           return api("/api/upload", { method: "POST", body: fd }).then(function (r) {
             var isDup = r && r.status === "ALREADY_INGESTED"; if (isDup) dup++; else ok++;
             results.appendChild(h("li", null, h("span", { class: "tag " + (isDup ? "MEDIUM" : "LOW"), text: isDup ? "already in vault" : "added" }), " ", f.name,
-              r && r.facts_extracted != null ? h("span", { class: "muted small", text: "  " + r.facts_extracted + " facts read" }) : null));
+              r && r.facts_extracted != null ? h("span", { class: "muted small", text: "  " + r.facts_extracted + " facts read" }) : null,
+              r && r.warning ? h("div", { class: "notice warn small", text: r.warning }) : null));
           }).catch(function (e) { results.appendChild(h("li", null, h("span", { class: "tag HIGH", text: "failed" }), " " + f.name + ": " + e.message)); });
         });
       }, Promise.resolve()).then(loadBasics).then(function () {
@@ -449,6 +450,47 @@
       if (!list.length) { s.appendChild(h("p", { text: "No entities yet. Add exhibits that contain addresses, numbers or IPs." })); return; }
       s.appendChild(h("div", { class: "tbl-wrap" }, h("table", null, h("thead", null, h("tr", null, ["Type", "Value", "Appears"].map(function (t) { return h("th", { text: t }); }))),
         h("tbody", null, list.map(function (x) { return h("tr", null, h("td", { text: String(x.entity_type).toLowerCase() }), h("td", { class: "raw", text: x.raw_value }), h("td", { text: x.mentions })); })))));
+    }).catch(function (e) { clear(s); s.appendChild(h("div", { class: "notice bad", text: e.message })); });
+  };
+
+  views.graph = function () {
+    page("Connections", "Which addresses, numbers and names appear in which exhibits. A value that shows up in more than one exhibit is a link between them.");
+    var s = sheet(); s.appendChild(h("p", { class: "muted" }, h("span", { class: "spinner" }), " Mapping connections..."));
+    api("/api/graph").then(function (g) {
+      clear(s);
+      var ents = g.entities || [], exs = g.exhibits || [];
+      if (!ents.length) { s.appendChild(h("p", { text: "Nothing to connect yet. Add exhibits that contain names, e-mail addresses, phone numbers or IPs." })); return; }
+      var shared = ents.filter(function (e) { return e.exhibit_count > 1; });
+      s.appendChild(h("p", { class: "small", text: shared.length ? shared.length + " value" + (shared.length === 1 ? "" : "s") + " appear in more than one exhibit (drawn in colour)." : "No value appears in more than one exhibit yet, so no exhibit is linked to another by name, address, number or IP." }));
+      var show = ents.slice(0, 24), used = {}; show.forEach(function (e) { Object.keys(e.exhibits).forEach(function (x) { used[x] = 1; }); });
+      var exShow = exs.filter(function (x) { return used[x.id]; });
+      var rowH = 34, H = Math.max(exShow.length, show.length) * rowH + 30, W = 900, lx = 190, rx = 560;
+      var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Exhibits on the left, entities on the right, lines where an entity appears in an exhibit", style: "width:100%;height:auto;max-width:" + W + "px" });
+      var pos = {}; exShow.forEach(function (x, i) { pos[x.id] = 20 + i * rowH * (show.length / Math.max(exShow.length, 1)) + rowH / 2; });
+      var epos = {}; show.forEach(function (e, i) { epos[e.id] = 20 + i * rowH + rowH / 2; });
+      show.forEach(function (e) {
+        Object.keys(e.exhibits).forEach(function (x) {
+          if (pos[x] == null) return;
+          svg.appendChild(svgEl("line", { x1: lx, y1: pos[x], x2: rx - 8, y2: epos[e.id], stroke: e.exhibit_count > 1 ? "#1E4E79" : "#C5CBD3", "stroke-width": e.exhibit_count > 1 ? 2 : 1 }));
+        });
+      });
+      exShow.forEach(function (x) {
+        var y = pos[x.id];
+        svg.appendChild(svgEl("rect", { x: 4, y: y - 12, width: lx - 4, height: 24, rx: 3, fill: "#EEF0F3", stroke: "#DCE0E5" }));
+        svg.appendChild(svgEl("text", { x: 12, y: y + 4, "font-size": 12, fill: "#111827" }, x.filename.length > 24 ? x.filename.slice(0, 23) + "\u2026" : x.filename));
+      });
+      show.forEach(function (e) {
+        var hot = e.exhibit_count > 1;
+        svg.appendChild(svgEl("circle", { cx: rx - 4, cy: epos[e.id], r: hot ? 5 : 3.5, fill: hot ? "#1E4E79" : "#8E95A2" }));
+        svg.appendChild(svgEl("text", { x: rx + 8, y: epos[e.id] + 4, "font-size": 12, fill: "#111827", "font-weight": hot ? 600 : 400 }, e.kind.toLowerCase() + "  " + (e.label.length > 40 ? e.label.slice(0, 39) + "\u2026" : e.label)));
+      });
+      s.appendChild(h("div", { class: "tbl-wrap" }, svg));
+      if ((g.links || []).length) {
+        var t = sheet("Appear together in the same line");
+        t.appendChild(h("div", { class: "tbl-wrap" }, h("table", null, h("thead", null, h("tr", null, ["Value", "Value", "Times together"].map(function (x) { return h("th", { text: x }); }))),
+          h("tbody", null, g.links.slice(0, 30).map(function (l) { return h("tr", null, h("td", { class: "raw", text: l.a_label }), h("td", { class: "raw", text: l.b_label }), h("td", { text: l.weight })); })))));
+      }
+      main.appendChild(h("p", { class: "small muted", text: g.note }));
     }).catch(function (e) { clear(s); s.appendChild(h("div", { class: "notice bad", text: e.message })); });
   };
 

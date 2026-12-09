@@ -1,6 +1,7 @@
 FROM python:3.11-slim
 WORKDIR /app
-RUN useradd -m -u 10001 chronofact
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-hin && rm -rf /var/lib/apt/lists/* \
+ && useradd -m -u 10001 chronofact
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY --chown=chronofact:chronofact . .

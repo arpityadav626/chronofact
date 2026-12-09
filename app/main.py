@@ -50,6 +50,7 @@ from .core import vault
 from .core.safety import build_fts_query, resolve_inside, sanitize_filename
 from .core.security import add_security_headers, rate_limit_middleware
 from .engines.entity_extractor import extract_all_entities
+from .parsers.doc_text import extract_text_ex, ocr_engine
 from .engines.inconsistency import detect_inconsistencies
 from .engines.ml_anomaly import ForensicLogAnomalyModel
 from .engines.ml_engine import global_ml_engine
@@ -275,6 +276,7 @@ def process_evidence_ingestion(
     file_path = resolve_inside(VAULT_DIR, f"{evidence_id}_{safe_name}")
     now_utc = datetime.now(timezone.utc).isoformat()
     ftype = _type_from_extension(safe_name)
+    text_warning = ""
 
     encrypted = vault.store(file_path, evidence_id, file_bytes)  # exclusive create; AES-256-GCM when a key is set
     parse_dir = tempfile.mkdtemp(prefix="cf_parse_")
@@ -323,19 +325,12 @@ def process_evidence_ingestion(
                 elif ftype == "SERVER_LOG":
                     extracted_facts = parse_csv_log_file(parse_path, evidence_id)["facts"]
                 else:
-                    raw_txt = extract_text(safe_name, file_bytes)
-                    extracted_facts = [{
-                        "id": f"F-DOC-{uuid.uuid4().hex[:8]}",
-                        "evidence_id": evidence_id,
-                        "fact_type": "DOCUMENT_ARTIFACT",
-                        "locator": "Full Document",
-                        "raw_text": raw_txt[:2000],
-                        "actor": str(uploaded_by),
-                        "t_min": now_utc,
-                        "t_max": now_utc,
-                        "tz_basis": "ingest_timestamp",
-                        "time_reliability": "ingest_clock",
-                    }]
+                    raw_txt, method = extract_text_ex(safe_name, file_bytes)
+                    extracted_facts = _document_facts(evidence_id, raw_txt, method, str(uploaded_by), now_utc)
+                    if not extracted_facts:
+                        text_warning = ("No readable text. This looks like a scan or photo and no OCR engine is installed. "
+                                        "The file is stored and hashed, but ChronoFact cannot read or quote it. See DEPLOY.md, section OCR."
+                                        if Path(safe_name).suffix.lower() in IMAGE_OR_PDF else "No readable text was found in this file.")
 
                 for f in extracted_facts:
                     cursor.execute(
@@ -349,6 +344,7 @@ def process_evidence_ingestion(
                         "INSERT INTO facts_fts (fact_id, evidence_id, raw_text, locator) VALUES (?, ?, ?, ?)",
                         (f["id"], f["evidence_id"], f["raw_text"], f["locator"]),
                     )
+                _index_entities(cursor, extracted_facts)
                 result = {
                     "status": "SUCCESS",
                     "evidence_id": evidence_id,
@@ -357,6 +353,7 @@ def process_evidence_ingestion(
                     "sha3_256": sha3_256_hash,
                     "facts_extracted": len(extracted_facts),
                     "encrypted_at_rest": encrypted,
+                    "warning": text_warning,
                 }
     except BaseException:
         file_path.unlink(missing_ok=True)  # transaction rolled back -> do not leave an orphan exhibit
@@ -369,6 +366,71 @@ def process_evidence_ingestion(
     else:
         recheck_inconsistencies()
     return result
+
+
+IMAGE_OR_PDF = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif"}
+DOC_FACT_CAP = 3000
+
+
+def _document_facts(evidence_id: str, text: str, method: str, uploader: str, now_utc: str) -> List[Dict[str, Any]]:
+    """One fact per non-empty line, so search, quotes and entities point at the exact line (the old code kept 2000 characters)."""
+    if not text.strip():
+        return []
+    ftype = "OCR_TEXT" if method == "ocr" else "DOCUMENT_ARTIFACT"
+    label = "OCR line (check against the image)" if method == "ocr" else "Line"
+    facts: List[Dict[str, Any]] = []
+    for n, line in enumerate(text.splitlines(), start=1):
+        line = line.strip()
+        if len(line) < 2:
+            continue
+        facts.append({"id": f"F-DOC-{uuid.uuid4().hex[:8]}", "evidence_id": evidence_id, "fact_type": ftype,
+                      "locator": f"{label} {n}", "raw_text": line[:2000], "actor": uploader, "t_min": now_utc, "t_max": now_utc,
+                      "tz_basis": "ingest_timestamp", "time_reliability": "ingest_clock"})
+        if len(facts) >= DOC_FACT_CAP:
+            break
+    return facts
+
+
+_ENT_KEYS = {"ips": "IP", "emails": "EMAIL", "urls": "URL", "files": "FILE", "phone_numbers": "PHONE"}
+
+
+def _norm_entity(kind: str, v: str) -> str:
+    v = v.strip()
+    if kind == "PHONE":
+        return "".join(ch for ch in v if ch.isdigit() or ch == "+")
+    return v.lower() if kind in ("EMAIL", "URL", "FILE") else v
+
+
+def _index_entities(cursor, facts: List[Dict[str, Any]]) -> None:
+    """Fill the entities tables from fact text. People come from the sender/actor of each fact."""
+    for f in facts:
+        found: List[tuple] = []
+        ents = extract_all_entities(f.get("raw_text") or "")
+        for key, kind in _ENT_KEYS.items():
+            for v in ents.get(key, []):
+                if isinstance(v, tuple):
+                    v = v[0]
+                found.append((kind, str(v)))
+        actor = (f.get("actor") or "").strip()
+        if actor and actor.lower() not in ("unknown", "system", "investigator", "examiner") and f.get("fact_type") in ("CHAT_MESSAGE", "CHAT_EXPORT", "EMAIL_MESSAGE", "EMAIL"):
+            found.append(("PERSON", actor))
+        for kind, raw in found:
+            norm = _norm_entity(kind, raw)
+            if not norm or len(norm) > 200:
+                continue
+            eid = "ENT-" + hashlib.sha1(f"{kind}|{norm}".encode()).hexdigest()[:12]
+            cursor.execute("INSERT OR IGNORE INTO entities (id, entity_type, raw_value, normalized_value, first_seen_fact_id) VALUES (?,?,?,?,?)",
+                           (eid, kind, raw[:200], norm, f["id"]))
+            cursor.execute("INSERT INTO entity_mentions (entity_id, fact_id) VALUES (?, ?)", (eid, f["id"]))
+
+
+def _backfill_entities() -> None:
+    """Exhibits uploaded before entity indexing existed: build the entity tables once from stored facts."""
+    with get_db() as conn:
+        if conn.execute("SELECT COUNT(*) AS c FROM entities").fetchone()["c"] or not conn.execute("SELECT 1 FROM extracted_facts LIMIT 1").fetchone():
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        _index_entities(conn.cursor(), [dict(r) for r in conn.execute("SELECT * FROM extracted_facts").fetchall()])
 
 
 def _compose_source(source_description: str, device_type: str, owner: str, acquisition_tool: str, notes: str) -> str:
@@ -997,8 +1059,45 @@ def geo_points():
     return build_geo(facts)
 
 
+@protected.get("/api/ocr/status")
+def ocr_status():
+    return {"engine": ocr_engine()}
+
+
+@protected.get("/api/graph")
+def link_graph():
+    """Which entities appear in which exhibits (bipartite), and which entities share a fact with each other."""
+    _backfill_entities()
+    with get_db() as conn:
+        ex = {r["id"]: r["filename"] for r in conn.execute("SELECT id, filename FROM evidence_items").fetchall()}
+        rows = [dict(r) for r in conn.execute(
+            """SELECT e.id AS eid, e.entity_type AS kind, e.raw_value AS label, f.evidence_id AS xid, f.id AS fid
+               FROM entity_mentions m JOIN entities e ON e.id = m.entity_id JOIN extracted_facts f ON f.id = m.fact_id""").fetchall()]
+    ents: Dict[str, Dict[str, Any]] = {}
+    pair: Dict[tuple, int] = {}
+    by_fact: Dict[str, set] = {}
+    for r in rows:
+        e = ents.setdefault(r["eid"], {"id": r["eid"], "kind": r["kind"], "label": r["label"], "exhibits": {}, "mentions": 0})
+        e["exhibits"][r["xid"]] = e["exhibits"].get(r["xid"], 0) + 1
+        e["mentions"] += 1
+        by_fact.setdefault(r["fid"], set()).add(r["eid"])
+    for s in by_fact.values():
+        s = sorted(s)
+        for i in range(len(s)):
+            for j in range(i + 1, len(s)):
+                pair[(s[i], s[j])] = pair.get((s[i], s[j]), 0) + 1
+    nodes = sorted(ents.values(), key=lambda e: (-len(e["exhibits"]), -e["mentions"]))[:60]
+    keep = {n["id"] for n in nodes}
+    links = [{"a": a, "b": b, "weight": w, "a_label": ents[a]["label"], "b_label": ents[b]["label"]}
+             for (a, b), w in sorted(pair.items(), key=lambda kv: -kv[1]) if a in keep and b in keep][:80]
+    return {"exhibits": [{"id": k, "filename": v} for k, v in ex.items()],
+            "entities": [{**n, "exhibit_count": len(n["exhibits"])} for n in nodes], "links": links,
+            "note": "A shared value only means the same address, number or name appears in both places. It does not show who used it."}
+
+
 @protected.get("/api/entities")
 def list_entities():
+    _backfill_entities()
     with get_db() as conn:
         rows = [dict(r) for r in conn.execute(
             """SELECT e.id, e.entity_type, e.raw_value, e.normalized_value, COUNT(m.id) AS mentions
@@ -1131,7 +1230,7 @@ def _conflict_sig(c: Dict[str, Any]) -> str:
             ids = json.loads(ids)
         except ValueError:
             ids = []
-    return hashlib.sha256((str(c.get("rule_id")) + "|" + ",".join(sorted(map(str, ids)))).encode()).hexdigest()[:20]
+    return hashlib.sha256((str(c.get("rule_id")) + "|" + ",".join(sorted(map(str, ids))) + "|" + str(c.get("description") or "")).encode()).hexdigest()[:20]
 
 
 class CaseInfoIn(BaseModel):

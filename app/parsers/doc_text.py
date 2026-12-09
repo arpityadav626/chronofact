@@ -9,7 +9,10 @@ html, docx (stdlib zip+xml), pdf (needs the optional `pypdf` package; without it
 """
 import io
 import json
+import os
 import re
+import shutil
+import subprocess
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -72,6 +75,64 @@ def _docx(data: bytes) -> str:
     return re.sub(r"\n{3,}", "\n\n", xml).strip()
 
 
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif"}
+OCR_LANG = os.getenv("CHRONOFACT_OCR_LANG", "eng")
+
+
+def ocr_engine():
+    """Name of the OCR engine that is installed, or None. rapidocr = pip only; tesseract = separate program."""
+    try:
+        import rapidocr_onnxruntime  # noqa: F401
+        return "rapidocr"
+    except ImportError:
+        pass
+    return "tesseract" if shutil.which("tesseract") else None
+
+
+_rapid = None
+
+
+def _ocr_image(data: bytes) -> str:
+    """Best-effort text from an image. OCR can misread characters: callers label the result as OCR."""
+    global _rapid
+    eng = ocr_engine()
+    try:
+        if eng == "rapidocr":
+            from rapidocr_onnxruntime import RapidOCR
+            _rapid = _rapid or RapidOCR()
+            res, _ = _rapid(data)
+            if not res:
+                return ""
+            rows = sorted(res, key=lambda r: (round(r[0][0][1] / 12), r[0][0][0]))
+            return "\n".join(r[1] for r in rows).strip()
+        if eng == "tesseract":
+            r = subprocess.run(["tesseract", "stdin", "stdout", "-l", OCR_LANG], input=data, capture_output=True, timeout=120)
+            return r.stdout.decode("utf-8", errors="replace").strip()
+    except Exception:
+        return ""
+    return ""
+
+
+def _pdf_ocr(data: bytes) -> str:
+    """Scanned PDF: render pages to images (needs pypdfium2) and OCR them."""
+    if not ocr_engine():
+        return ""
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        return ""
+    try:
+        pdf = pdfium.PdfDocument(data)
+        out = []
+        for i in range(min(len(pdf), 30)):
+            img = pdf[i].render(scale=2).to_pil()
+            buf = io.BytesIO(); img.save(buf, format="PNG")
+            out.append(_ocr_image(buf.getvalue()))
+        return "\n".join(t for t in out if t).strip()
+    except Exception:
+        return ""
+
+
 def _pdf(data: bytes) -> str:
     try:
         from pypdf import PdfReader  # optional dependency
@@ -113,10 +174,22 @@ def _json(data: bytes) -> str:
 
 
 def extract_text(filename: str, data: bytes) -> str:
+    return extract_text_ex(filename, data)[0]
+
+
+def extract_text_ex(filename: str, data: bytes):
+    """(text, method). method is "text", "ocr" (read from pixels, may contain mistakes) or "" (nothing readable)."""
     ext = Path(filename or "").suffix.lower()
+    method = "text"
     try:
-        if ext == ".pdf" or data[:5] == b"%PDF-":
+        if ext in IMAGE_EXT:
+            text, method = _ocr_image(data), "ocr"
+        elif ext == ".pdf" or data[:5] == b"%PDF-":
             text = _pdf(data)
+            if len(text.strip()) < 20:
+                ocr = _pdf_ocr(data)
+                if ocr:
+                    text, method = ocr, "ocr"
         elif ext == ".docx" or (data[:2] == b"PK" and ext in ("", ".docx")):
             text = _docx(data)
         elif ext in (".html", ".htm"):
@@ -127,4 +200,4 @@ def extract_text(filename: str, data: bytes) -> str:
             text = _decode(data)
     except Exception:
         text = ""
-    return text[:MAX_CHARS]
+    return text[:MAX_CHARS], (method if text.strip() else "")

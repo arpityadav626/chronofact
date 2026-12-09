@@ -130,6 +130,12 @@ class InconsistencyRadarEngine:
         # Rule 5: Timezone Spoofing & Clock Inversion
         inconsistencies.extend(cls._detect_timezone_clock_spoofing(email_facts, chat_facts))
 
+        # Rules 6-8 (engines/extra_rules.py)
+        from . import extra_rules
+        inconsistencies.extend(extra_rules.detect_chat_activity_after_offline_claim(chat_facts))
+        inconsistencies.extend(extra_rules.detect_concurrent_ips(log_facts))
+        inconsistencies.extend(extra_rules.detect_tower_impossible_travel(facts))
+
         return inconsistencies
 
     # --------------------------------------------------------------------------
@@ -248,7 +254,7 @@ class InconsistencyRadarEngine:
         return anomalies
 
     # --------------------------------------------------------------------------
-    # RULE 2: GEOGRAPHIC & VELOCITY IMPOSSIBILITY (HAVERSINE KINEMATICS)
+    # RULE 2: GEOGRAPHIC & VELOCITY IMPOSSIBILITY
     # --------------------------------------------------------------------------
     @classmethod
     def _detect_geographic_impossibility(
@@ -259,62 +265,55 @@ class InconsistencyRadarEngine:
         """
         Detects physical impossibility when two distinct geographic locations are claimed
         or recorded within a time delta that would require physically impossible transit speeds (> 800 km/h).
-        Evaluates both natural language claims and cellular CDR tower telemetry coordinates.
+        Requires genuine evidence-grounded geographic entities (no synthetic city assumptions).
         """
         anomalies = []
         
-        # Helper to extract real locations or CDR coordinates
-        def extract_known_location(fact: Dict[str, Any]) -> Optional[Tuple[str, Tuple[float, float]]]:
-            text = (fact.get("raw_text") or "") + " " + (fact.get("display_text") or "")
+        # Helper to extract real locations mentioned in text
+        cdr_row = re.compile(r"^[^,]*,[^,]*,([^,]+),[^,]*,(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)(?:,[^,]*)?$")
+
+        def extract_known_location(text: str) -> Optional[Tuple[str, Tuple[float, float]]]:
+            # Telecom CDR / tower-dump rows carry their own coordinates (timestamp,msisdn,tower,azimuth,lat,lon[,dur]).
+            cdr = cdr_row.match(text.strip())
+            if cdr:
+                lat, lon = float(cdr.group(2)), float(cdr.group(3))
+                if -90 <= lat <= 90 and -180 <= lon <= 180:
+                    return f"tower {cdr.group(1).strip()}", (lat, lon)
             text_lower = text.lower()
-
-            # 1. Direct geodetic coordinates from TELECOM_CDR telemetry
-            lat_m = re.search(r"(?:latitude|lat)[:=]?\s*([+-]?\d+\.\d+)", text_lower)
-            lon_m = re.search(r"(?:longitude|lon)[:=]?\s*([+-]?\d+\.\d+)", text_lower)
-            if lat_m and lon_m:
-                try:
-                    lat, lon = float(lat_m.group(1)), float(lon_m.group(1))
-                    tower_m = re.search(r"(?:cell_tower_id|tower)[:=]?\s*([A-Za-z0-9_\-]+)", text, re.IGNORECASE)
-                    tower_label = f"Tower {tower_m.group(1)}" if tower_m else f"Cell ({lat:.4f}, {lon:.4f})"
-                    return tower_label, (lat, lon)
-                except (ValueError, TypeError):
-                    pass
-
-            # 2. Known city entities in text
             for city_name, coords in LOCATION_COORDINATES.items():
+                # Word boundary check to prevent substring false matches
                 if re.search(r"\b" + re.escape(city_name) + r"\b", text_lower):
-                    return city_name.title(), coords
+                    return city_name, coords
             return None
 
-        # Build list of all location-bearing events
-        loc_events = []
         for chat in chat_facts:
-            loc = extract_known_location(chat)
-            dt = chat_reference_instant(chat)
-            if loc and dt:
-                loc_events.append({"fact": chat, "loc_name": loc[0], "coords": loc[1], "dt": dt, "type": "STATEMENT"})
+            chat_text = (chat.get("raw_text") or "")
+            claimed_loc = extract_known_location(chat_text)
+            if not claimed_loc:
+                continue
 
-        for log in log_facts:
-            loc = extract_known_location(log)
-            dt = parse_iso_datetime(log.get("t_min") or "")
-            if loc and dt:
-                loc_events.append({"fact": log, "loc_name": loc[0], "coords": loc[1], "dt": dt, "type": "TELEMETRY"})
+            claimed_city, (lat1, lon1) = claimed_loc
+            chat_dt = chat_reference_instant(chat)
+            if not chat_dt:
+                continue
 
-        # Compare pairs sorted by time
-        loc_events.sort(key=lambda x: x["dt"])
-        for i in range(len(loc_events)):
-            for j in range(i + 1, len(loc_events)):
-                e1, e2 = loc_events[i], loc_events[j]
-                # Avoid comparing two identical locations
-                if e1["loc_name"] == e2["loc_name"]:
+            for log in log_facts:
+                log_dt = parse_iso_datetime(log.get("t_min") or "")
+                if not log_dt:
                     continue
 
-                time_diff_hours = (e2["dt"] - e1["dt"]).total_seconds() / 3600.0
-                if 0.001 <= time_diff_hours <= 2.0:  # Under 2 hours window
-                    dist_km = calculate_haversine_distance_km(
-                        e1["coords"][0], e1["coords"][1],
-                        e2["coords"][0], e2["coords"][1]
-                    )
+                log_text = log.get("raw_text", "")
+                network_loc = extract_known_location(log_text)
+                if not network_loc:
+                    continue
+
+                network_city, (lat2, lon2) = network_loc
+                if network_city == claimed_city:
+                    continue
+
+                time_diff_hours = abs((log_dt - chat_dt).total_seconds()) / 3600.0
+                if 0.001 <= time_diff_hours <= 2.0:  # Under 2 hours
+                    dist_km = calculate_haversine_distance_km(lat1, lon1, lat2, lon2)
                     velocity_kmh = dist_km / max(0.01, time_diff_hours)
 
                     # Commercial flight cruise speed ~ 850 km/h; supersonic > 850 km/h is impossible for civilians
@@ -327,15 +326,15 @@ class InconsistencyRadarEngine:
                             "severity": "CRITICAL",
                             "title": f"Geographic Impossibility Flag: Physical location mismatch ({int(dist_km)} km)",
                             "description": (
-                                f"Subject was recorded at {e1['loc_name']} at {format_utc_and_ist(e1['dt'])['ist_display']}, "
-                                f"yet {e2['type'].lower()} places activity at {e2['loc_name']} "
+                                f"Subject was recorded at {claimed_city.title()} at {format_utc_and_ist(chat_dt)['ist_display']}, "
+                                f"yet Telemetry places activity at {network_city.title()} "
                                 f"{int(time_diff_hours * 60)} minutes later. Required physical transit speed: {int(velocity_kmh)} km/h."
                             ),
                             "discrepancy_delta": f"Distance {int(dist_km)} km in {int(time_diff_hours * 60)} min (Implied Velocity: {int(velocity_kmh)} km/h - Physically Impossible).",
-                            "fact_ids": [e1["fact"]["id"], e2["fact"]["id"]],
+                            "fact_ids": [chat["id"], log["id"]],
                             "geo_telemetry": {
-                                "claimed_location": {"city": e1["loc_name"], "lat": e1["coords"][0], "lon": e1["coords"][1]},
-                                "network_location": {"city": e2["loc_name"], "lat": e2["coords"][0], "lon": e2["coords"][1]},
+                                "claimed_location": {"city": claimed_city.title(), "lat": lat1, "lon": lon1},
+                                "network_location": {"city": network_city.title(), "lat": lat2, "lon": lon2},
                                 "distance_km": round(dist_km, 1),
                                 "transit_hours": round(time_diff_hours, 2),
                                 "required_speed_kmh": round(velocity_kmh, 1)
@@ -344,7 +343,7 @@ class InconsistencyRadarEngine:
                                 "Virtual Private Network (VPN) or corporate proxy exit node located in different geographic telecom zone.",
                                 "Cell tower antenna signal bounce / carrier network Address Translation (CGNAT) gateway misattribution.",
                                 "Remote Desktop Protocol (RDP) or TeamViewer session initiated from another authorized team member.",
-                                "Carrier CDR handover latency between cellular Base Transceiver Stations (BTS)."
+                                "ISP MaxMind/GeoIP database outdated or inaccurate for regional dynamic IP pools."
                             ],
                             "detected_at": datetime.now(timezone.utc).isoformat()
                         })

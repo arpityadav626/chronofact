@@ -63,7 +63,8 @@ def build_geo(facts: List[Dict[str, Any]]) -> Dict[str, Any]:
         legs.append({"msisdn": a["msisdn"], "from_tower": a["tower"], "to_tower": b["tower"],
                      "from_time_ist": a["time_ist"], "to_time_ist": b["time_ist"],
                      "distance_km": round(km, 2), "minutes": round(hours * 60, 1),
-                     "speed_kmh": round(kmh, 1) if kmh is not None else None, "implausible": flagged})
+                     "speed_kmh": round(kmh, 1) if kmh is not None else None, "implausible": flagged,
+                     "fact_ids": [a.get("fact_id"), b.get("fact_id")]})
     for p in points:
         p.pop("_dt", None)
     return {"points": points, "legs": legs, "skipped_rows_without_coordinates": skipped,

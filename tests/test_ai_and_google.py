@@ -276,3 +276,32 @@ def test_conflict_signature_is_stable_and_order_independent():
     b = {"rule_id": "R1", "fact_ids": '["f1","f2"]', "id": "INC-BBB"}
     assert _conflict_sig(a) == _conflict_sig(b)
     assert _conflict_sig(a) != _conflict_sig({"rule_id": "R2", "fact_ids": ["f1", "f2"]})
+
+
+def _cf(i, who, t, txt):
+    return {"id": i, "actor": who, "t_min": t, "raw_text": txt, "locator": "L" + i, "fact_type": "CHAT_MESSAGE"}
+
+
+def test_chat_offline_claim_rule_ignores_quick_goodbye():
+    from app.engines import extra_rules as x
+    claim = _cf("a", "Ravi", "2025-09-12T10:00:00+05:30", "[12/09/2025, 10:00:00] Ravi: going offline, phone off")
+    late = _cf("b", "Ravi", "2025-09-12T10:20:00+05:30", "[12/09/2025, 10:20:00] Ravi: send me the file")
+    quick = _cf("c", "Ravi", "2025-09-12T10:01:00+05:30", "[12/09/2025, 10:01:00] Ravi: bye")
+    assert len(x.detect_chat_activity_after_offline_claim([claim, late])) == 1
+    assert x.detect_chat_activity_after_offline_claim([claim, quick]) == []
+
+
+def test_concurrent_ip_and_tower_rules():
+    from app.engines import extra_rules as x
+    lg = lambda i, ip, t: {"id": i, "actor": "u", "fact_type": "SERVER_LOG_EVENT", "t_min": t, "raw_text": f"{t},u,{ip},LOGIN,OK", "locator": "r" + i}
+    assert len(x.detect_concurrent_ips([lg("1", "10.0.0.1", "2025-09-12T10:00:00+05:30"), lg("2", "49.1.1.1", "2025-09-12T10:03:00+05:30")])) == 1
+    assert x.detect_concurrent_ips([lg("1", "10.0.0.1", "2025-09-12T10:00:00+05:30"), lg("2", "10.0.0.1", "2025-09-12T10:03:00+05:30")]) == []
+    cdr = lambda i, t, tw, la, lo: {"id": i, "fact_type": "TELECOM_CDR", "t_min": t, "actor": "9811", "raw_text": f"{t},9811,{tw},0,{la},{lo}", "locator": "c" + i, "evidence_id": "E"}
+    got = x.detect_tower_impossible_travel([cdr("1", "2025-09-12T10:00:00+05:30", "DEL", 28.6, 77.2), cdr("2", "2025-09-12T10:30:00+05:30", "MUM", 19.07, 72.87)])
+    assert len(got) == 1 and got[0]["fact_ids"] == ["1", "2"]
+
+
+def test_doc_text_image_without_ocr_is_empty_not_a_crash():
+    from app.parsers.doc_text import extract_text_ex
+    text, method = extract_text_ex("scan.png", b"\x89PNG\r\n\x1a\n not really an image")
+    assert text == "" and method == ""

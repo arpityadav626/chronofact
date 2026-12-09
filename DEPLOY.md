@@ -36,6 +36,14 @@ Limits of the free plan: it sleeps after ~15 minutes without visits (the first r
 
 The local `gemini-web2api` relay cannot be reached from Render, so use the real Gemini API key there.
 
+## OCR (reading scans, photos and scanned PDFs)
+
+ChronoFact reads images (.png .jpg .tif) and scanned PDFs through OCR. OCR text is stored as `OCR_TEXT` facts labelled "check against the image", because OCR can misread characters. Without an OCR engine the file is still vaulted and hashed, and the upload screen says it could not be read.
+
+- **Docker / Render:** nothing to do. The Dockerfile installs Tesseract (English and Hindi).
+- **Your own Windows laptop, easiest:** `pip install rapidocr-onnxruntime pypdfium2` (no extra program needed; `pypdfium2` is only for scanned PDFs). Restart the app.
+- **Alternative:** install Tesseract for Windows and add it to PATH. Set `CHRONOFACT_OCR_LANG=eng+hin` for Hindi.
+
 ## 2. Google sign-in
 
 1. Google Cloud Console, APIs and Services, Credentials, **Create OAuth client ID**, type *Web application*.
