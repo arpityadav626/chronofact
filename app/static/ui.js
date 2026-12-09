@@ -114,7 +114,7 @@
 
   views.overview = function () {
     page("Case overview", state.evidence.length ? "Here is where the case stands. Run the AI brief for a first read, then check each claim against its exhibit." :
-      "This case is empty. Add the exhibits you seized, or load the synthetic sample case to see how ChronoFact works.");
+      "This case is empty. Upload the exhibits you have (chats, e-mails, logs, call records, documents) to begin.");
     main.appendChild(h("div", { class: "facts" },
       h("div", null, h("b", { text: state.evidence.length }), h("span", { text: "exhibits in the vault" })),
       h("div", null, h("b", { text: state.issues.length }), h("span", { text: "conflicts flagged by rules" })),
@@ -134,13 +134,8 @@
     })));
     var add = sheet(state.evidence.length ? "Add more evidence" : "Add evidence");
     uploadPanel(add);
-    var sample = h("button", { class: "btn quiet", type: "button" }, "Load synthetic sample case");
-    sample.addEventListener("click", function () {
-      busy(sample, true, "Loading");
-      post("/api/load-sample").then(function () { toast("Sample case loaded."); return loadBasics(); }).then(route)
-        .catch(function (e) { toast(e.message, true); busy(sample, false, "Load synthetic sample case"); });
-    });
-    add.appendChild(h("div", { class: "actions" }, sample));
+    if (state.evidence.length && state.me && state.me.role === "examiner")
+      add.appendChild(h("div", { class: "actions" }, h("button", { class: "btn quiet", type: "button", onclick: newCaseDialog }, "Start a new case")));
 
     if (state.evidence.length) {
       var next = sheet("Next step");
@@ -592,18 +587,36 @@
     }).catch(function (e) { clear(left); clear(right); right.appendChild(h("div", { class: "notice bad", text: e.message })); });
   };
 
-  function dangerZone() {
-    var d = sheet("Clear the case");
-    d.appendChild(h("p", { class: "small", text: "Removes every exhibit, fact and conflict from the vault. The audit log is kept and records the reset. This cannot be undone." }));
-    var t = h("input", { placeholder: "Type RESET to enable", maxlength: 5, "aria-label": "Type RESET to confirm" });
-    var b = h("button", { class: "btn danger", type: "button", disabled: true }, "Clear the case");
-    t.addEventListener("input", function () { b.disabled = t.value !== "RESET"; });
-    b.addEventListener("click", function () {
-      busy(b, true, "Clearing");
-      post("/api/reset?confirm=RESET").then(function (r) { toast(r.exhibits_removed + " exhibits removed."); return loadBasics(); }).then(function () { location.hash = "#overview"; route(); })
-        .catch(function (e) { toast(e.message, true); busy(b, false, "Clear the case"); });
+  function newCaseDialog() {
+    var old = document.getElementById("newcase-dlg"); if (old) old.remove();
+    var t = h("input", { placeholder: "Type RESET", maxlength: 5, "aria-label": "Type RESET to confirm" });
+    var go = h("button", { class: "btn danger", type: "button", disabled: true }, "Clear all data");
+    var no = h("button", { class: "btn", type: "button" }, "Cancel");
+    var box = h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "nc-t" },
+      h("h3", { id: "nc-t", text: "Start a new case" }),
+      h("p", { text: "This removes every uploaded exhibit, extracted fact, person and conflict from this vault, so you can begin with fresh evidence." }),
+      h("p", { class: "small muted", text: "The audit log is not deleted. It keeps one line saying the case was cleared, so the chain of custody stays intact. This cannot be undone. Download your export first if you need it." }),
+      h("label", { class: "field" }, h("span", { text: "Type RESET to confirm" }), t),
+      h("div", { class: "actions" }, go, no));
+    var wrap = h("div", { class: "scrim", id: "newcase-dlg" }, box);
+    function close() { wrap.remove(); }
+    no.addEventListener("click", close);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) close(); });
+    document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+    t.addEventListener("input", function () { go.disabled = t.value !== "RESET"; });
+    go.addEventListener("click", function () {
+      busy(go, true, "Clearing");
+      post("/api/reset?confirm=RESET").then(function (r) { close(); toast("Cleared " + r.exhibits_removed + " exhibits. Ready for a new case."); return loadBasics(); })
+        .then(function () { location.hash = "#overview"; route(); })
+        .catch(function (e) { toast(e.message, true); busy(go, false, "Clear all data"); });
     });
-    d.appendChild(h("div", { class: "actions" }, t, b));
+    document.body.appendChild(wrap); t.focus();
+  }
+
+  function dangerZone() {
+    var d = sheet("Start a new case");
+    d.appendChild(h("p", { class: "small", text: "Clears every exhibit, fact and conflict so you can upload a new case. The audit log is kept and records the clearing." }));
+    d.appendChild(h("div", { class: "actions" }, h("button", { class: "btn danger", type: "button", onclick: newCaseDialog }, "Clear all data")));
   }
 
   // ---------------------------------------------------------------- settings (provider & keys)
@@ -650,8 +663,9 @@
     document.getElementById("who").textContent = v.user.name || v.user.username;
     document.getElementById("avatar").textContent = String(v.user.name || v.user.username || "?").trim().slice(0, 2).toUpperCase();
     fetch("/api/auth/config").then(function (r) { return r.json(); }).then(function (c) {
-      if (c && c.demo_mode) { document.getElementById("demochip").hidden = false; document.getElementById("vaultnote").textContent = "Encrypted vault, local demo"; }
+      if (c && c.demo_mode) document.getElementById("vaultnote").textContent = "Encrypted vault, local";
     }).catch(function () {});
+    var nb = document.getElementById("newcase"); if (nb && v.user.role === "examiner") { nb.hidden = false; nb.addEventListener("click", newCaseDialog); }
     document.getElementById("role").textContent = v.user.role === "examiner" ? "Lead examiner" : "Analyst";
     return loadBasics().then(route);
   }).catch(function (e) { main.appendChild(h("div", { class: "notice bad", text: "Could not load the workbench: " + e.message })); });
