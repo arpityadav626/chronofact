@@ -11,3 +11,6 @@ __pycache__/
 training_results/
 
 local_llm.bat
+
+venv/
+chronofact-data/
