@@ -1,0 +1,55 @@
+# Deploying ChronoFact
+
+ChronoFact is one container with SQLite storage. Pick **where the AI runs** first; everything else follows.
+
+| Choice | Evidence leaves your machine? | Needs |
+|---|---|---|
+| **Ollama (local)** | No | A machine with ~8 GB RAM for `llama3.1:8b`, Docker |
+| **Claude / OpenAI / Gemini API** | **Yes**, excerpts go to the provider | API key and `LLM_ALLOW_CLOUD=true` |
+
+## 1. Run it on your own computer (fastest, safest for a demo)
+
+```bash
+cp .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"      # paste into JWT_SECRET_KEY
+python -m app.core.vault                                            # paste into CHRONOFACT_VAULT_KEY_B64
+# set CHRONOFACT_USER and a 12+ character CHRONOFACT_PASSWORD
+docker compose --profile local-ai up -d --build
+docker compose exec ollama ollama pull llama3.1:8b
+```
+In `.env` set `LLM_PROVIDER=ollama` and `LLM_BASE_URL=http://ollama:11434`, then open http://localhost:8000.
+
+No Docker? `pip install -r requirements.txt`, install Ollama, `ollama pull llama3.1:8b`, set `LLM_PROVIDER=ollama`, run `python run.py`.
+
+## 2. Google sign-in
+
+1. Google Cloud Console, APIs and Services, Credentials, **Create OAuth client ID**, type *Web application*.
+2. Add your site URL under *Authorised JavaScript origins* (and `http://localhost:8000` while testing).
+3. Put the client ID in `GOOGLE_CLIENT_ID`.
+4. Decide who may enter: `CHRONOFACT_ADMIN_EMAILS` (lead examiners), `CHRONOFACT_ALLOWED_EMAILS`, or `CHRONOFACT_ALLOWED_EMAIL_DOMAINS`. **With none of these set, nobody can sign in.** The list is re-checked on every request, so removing an address cuts that person off immediately.
+5. For a Google-only site, set `CHRONOFACT_PASSWORD_LOGIN=false`.
+
+## 3. Using an AI API instead of Ollama
+
+```
+LLM_PROVIDER=anthropic        # or openai / gemini
+ANTHROPIC_API_KEY=...
+LLM_ALLOW_CLOUD=true
+```
+A lead examiner can also switch provider and paste a key under **AI settings** in the app. A key set there lives in server memory only and is lost on restart.
+
+## 4. Put it on the internet
+
+Use any host that runs a Docker image (Render, Railway, Fly.io, a VPS). Requirements:
+- HTTPS (the platform's, or Caddy/nginx in front). Google sign-in will not work without it.
+- A persistent volume mounted at `/app/data` (database, encrypted vault, audit log).
+- Environment variables from `.env.example`. In production the server **refuses to start** without a strong `JWT_SECRET_KEY`, `CHRONOFACT_VAULT_KEY_B64` and at least one sign-in method.
+- Run a single instance. Login throttling and rate limits are in memory.
+- Keep `CHRONOFACT_DEMO_MODE=false` and `CHRONOFACT_ALLOW_RESET=false`.
+- Back up the vault key separately. Without it, encrypted exhibits cannot be opened.
+
+## 5. How the AI stays honest
+
+The model never gets the last word. It must answer in claims that each quote an exhibit. The server then looks for every quote, character for character, in the stored file. Quotes it cannot find, quotes under 8 characters, quotes from the wrong exhibit and quotes with different capitalisation are rejected and shown struck through. Every AI question is also written to the tamper-evident audit log.
+
+Limits to be upfront about: a small local model may miss things or make fewer claims; a verified quote proves the words exist, not that the model's interpretation is right. The examiner decides what it means.

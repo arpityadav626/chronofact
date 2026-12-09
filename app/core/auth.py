@@ -28,7 +28,7 @@ from typing import Any, Dict, Optional
 
 import jwt  # PyJWT
 
-from .config import DEMO_MODE, IS_PRODUCTION
+from .config import DEMO_MODE, IS_PRODUCTION, PASSWORD_LOGIN_ENABLED
 
 logger = logging.getLogger("chronofact.auth")
 
@@ -90,6 +90,8 @@ _DUMMY_HASH = get_password_hash(secrets.token_urlsafe(16))  # equalises timing f
 # ------------------------------------------------------------------ user registry
 def _build_registry() -> Dict[str, Dict[str, Any]]:
     users: Dict[str, Dict[str, Any]] = {}
+    if not PASSWORD_LOGIN_ENABLED and not DEMO_MODE:
+        return users  # Google-only deployment: no local password accounts exist at all
 
     def add(username: str, password: str, superuser: bool, role: str):
         users[username] = {
@@ -168,6 +170,15 @@ def user_from_token(token: str) -> Optional[Dict[str, Any]]:
     payload = decode_token(token)
     if not payload:
         return None
+    if payload.get("idp") == "google":
+        # Federated user: re-check the allow-list on EVERY request so revoking an address takes effect at once.
+        from . import google_auth
+        email = str(payload.get("email", "")).lower()
+        role = google_auth.role_for_email(email)
+        if not role or not google_auth.enabled():
+            return None
+        return {"username": email, "role": role, "is_superuser": role == "examiner",
+                "name": payload.get("name", ""), "idp": "google"}
     user = examiners_db.get(payload.get("sub"))
     if not user or not user["is_active"]:
         return None

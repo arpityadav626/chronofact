@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0
+- New workbench UI (`/workbench`) and sign-in page: evidence-tent markers for proven claims, dual-pane claim/exhibit view. The previous UI stays available at `/legacy`.
+- AI analyst: Ollama (local) or Claude / OpenAI-compatible / Gemini APIs. Every claim must quote an exhibit; quotes are checked mechanically against the stored file (min. length, exact case, correct exhibit). Rejected claims are shown struck through. AI queries are written to the audit log.
+- Cloud AI is refused unless `LLM_ALLOW_CLOUD=true`; API keys are never logged or returned; admin can switch provider at runtime (memory only).
+- Google Sign-In (ID token verified server-side, explicit e-mail/domain allow-list, re-checked on every request). Google-only mode via `CHRONOFACT_PASSWORD_LOGIN=false`.
+- Production start-up validation (vault key + a sign-in method required). Dockerfile/compose rewritten (optional Ollama service), `DEPLOY.md` added.
+
 ## 2.1.0
 - AES-256-GCM vault is now actually used (exhibits encrypted at rest, ledger hashes taken over plaintext, tampered ciphertext -> 409). Key mandatory in production.
 - CDR tower coordinates feed the geographic-impossibility rule.

@@ -1,5 +1,8 @@
 # ⚖️ CHRONOFACT 2.0 — National Judicial Cyber Forensic Intelligence Workbench
 
+> **New in 3.0:** AI analyst (Ollama or API keys) behind a mechanical citation gate, Google Sign-In, and a rebuilt UI. See [DEPLOY.md](DEPLOY.md) for setup and deployment.
+
+
 > **Verifiable, Uncertainty-Aware Digital Evidence Reasoning & Statutory Admissibility Engine**  
 > **Compliant with Section 63(4) of Bharatiya Sakshya Adhiniyam, 2023 (BSA)**  
 > 

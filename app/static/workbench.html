@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case workbench - ChronoFact</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/ui.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="brand"><span class="tent" aria-hidden="true">1</span> ChronoFact</div>
+    <nav id="nav" aria-label="Case sections"></nav>
+    <div class="who"><span class="muted" style="color:#9FB3BA">Signed in as</span><b id="who">-</b><span id="role" style="opacity:.8"></span><br><button id="out" type="button">Sign out</button></div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/static/ui.js"></script>
+</body>
+</html>

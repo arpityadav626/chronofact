@@ -34,6 +34,9 @@ from .core.config import (
 from .core.auth import (
     authenticate_user, create_access_token, login_ip_limiter, login_throttle, user_from_token,
 )
+from .core import google_auth, llm
+from .core.config import DEMO_MODE, GOOGLE_CLIENT_ID, PASSWORD_LOGIN_ENABLED
+from .engines import ai_analyst
 from .core.crypto import append_audit_entry, verify_audit_chain
 from .core.database import get_db, init_db
 from .core.forensic_hasher import (
@@ -63,8 +66,25 @@ _LOG_FACT_SQL = "SELECT * FROM extracted_facts WHERE fact_type IN ({})".format("
 
 
 # --------------------------------------------------------------------------- app + middleware
+def _validate_production_config() -> None:
+    """Fail fast in production instead of running half-configured."""
+    if not IS_PRODUCTION:
+        return
+    problems = []
+    if not vault.encryption_enabled():
+        problems.append("CHRONOFACT_VAULT_KEY_B64 is not set (evidence would be stored unencrypted)")
+    from .core.auth import examiners_db
+    from .core import config as _cfg
+    google_ok = bool(_cfg.GOOGLE_CLIENT_ID and (_cfg.ALLOWED_EMAILS or _cfg.ALLOWED_EMAIL_DOMAINS or _cfg.ADMIN_EMAILS))
+    if not google_ok and not examiners_db:
+        problems.append("no sign-in method: set GOOGLE_CLIENT_ID plus an allow-list, or CHRONOFACT_USER/CHRONOFACT_PASSWORD")
+    if problems:
+        raise RuntimeError("Refusing to start in production: " + "; ".join(problems))
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    _validate_production_config()
     init_db()
     logger.info("%s %s started (env=%s)", APP_NAME, APP_VERSION, "production" if IS_PRODUCTION else "development")
     yield
@@ -119,6 +139,8 @@ def require_admin(user: Dict[str, Any] = Depends(require_user)) -> Dict[str, Any
 
 @app.post("/api/auth/login", response_model=Token)
 def login(request: Request, username: str = Form(...), password: str = Form(...)):
+    if not PASSWORD_LOGIN_ENABLED:
+        raise HTTPException(403, "Password sign-in is disabled on this server. Use Google sign-in.")
     client = request.client.host if request.client else "unknown"
     if not login_ip_limiter.is_allowed(client):
         raise HTTPException(429, "Too many login attempts. Slow down.")
@@ -133,10 +155,39 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
     return Token(access_token=create_access_token({"sub": user["username"], "role": user["role"]}), token_type="bearer")
 
 
+class GoogleLoginRequest(BaseModel):
+    credential: str = Field(..., min_length=20, max_length=8192)
+
+
+@app.get("/api/auth/config")
+def auth_config():
+    """Public: tells the login screen which sign-in methods exist. Contains no secrets."""
+    return {
+        "google_client_id": GOOGLE_CLIENT_ID or None,
+        "password_login": PASSWORD_LOGIN_ENABLED,
+        "demo_mode": DEMO_MODE,
+        "app": APP_NAME, "version": APP_VERSION,
+    }
+
+
+@app.post("/api/auth/google", response_model=Token)
+def login_with_google(request: Request, body: GoogleLoginRequest):
+    client = request.client.host if request.client else "unknown"
+    if not login_ip_limiter.is_allowed(client):
+        raise HTTPException(429, "Too many login attempts. Slow down.")
+    try:
+        ident = google_auth.verify_id_token(body.credential)
+    except google_auth.GoogleAuthError as exc:
+        raise HTTPException(401, str(exc))
+    token = create_access_token({"sub": f"google:{ident['email']}", "email": ident["email"], "name": ident["name"],
+                                 "role": ident["role"], "idp": "google"})
+    return Token(access_token=token, token_type="bearer")
+
+
 @app.post("/api/auth/verify")
 def verify_token(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer)):
     user = user_from_token(credentials.credentials) if credentials else None
-    return {"valid": bool(user), "user": {"username": user["username"], "role": user["role"]} if user else None}
+    return {"valid": bool(user), "user": {"username": user["username"], "role": user["role"], "name": user.get("name", ""), "idp": user.get("idp", "password")} if user else None}
 
 
 @app.get("/api/health")
@@ -163,13 +214,22 @@ def serve_login():
     return HTMLResponse("<h1>Login page not found</h1>", status_code=404)
 
 
-@app.get("/index.html", response_class=HTMLResponse)
 @app.get("/workbench", response_class=HTMLResponse)
-def serve_index():
+def serve_workbench():
+    path = STATIC_DIR / "workbench.html"
+    if path.exists():
+        return path.read_text(encoding="utf-8")
+    return HTMLResponse("<h1>Workbench page not found</h1>", status_code=404)
+
+
+@app.get("/index.html", response_class=HTMLResponse)
+@app.get("/legacy", response_class=HTMLResponse)
+def serve_legacy_index():
+    """The original (v2) single-page UI, kept as a fallback."""
     path = STATIC_DIR / "index.html"
     if path.exists():
         return path.read_text(encoding="utf-8")
-    return HTMLResponse("<h1>CHRONOFACT is running. Open /static/index.html</h1>")
+    return HTMLResponse("<h1>CHRONOFACT is running.</h1>")
 
 
 @app.get("/styles.css")
@@ -590,6 +650,89 @@ def rag_query(req: QueryRequest):
         "rag_results": results,
         "entities": {k: sorted(set(v)) for k, v in entities.items()},
     }
+
+
+# --------------------------------------------------------------------------- AI analyst (Ollama / API keys)
+class AIRequest(BaseModel):
+    question: str = Field(..., min_length=3, max_length=1000)
+
+
+class AIConfigRequest(BaseModel):
+    provider: str = Field(..., max_length=20)
+    model: Optional[str] = Field(None, max_length=100)
+    api_key: Optional[str] = Field(None, max_length=300)
+
+
+def _filenames() -> Dict[str, str]:
+    with get_db() as conn:
+        return {r["id"]: r["filename"] for r in conn.execute("SELECT id, filename FROM evidence_items").fetchall()}
+
+
+def _engine_findings() -> List[Dict[str, Any]]:
+    with get_db() as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM inconsistencies ORDER BY detected_at DESC").fetchall()]
+
+
+def _audit_ai(user: Dict[str, Any], action: str, question: str, result: Dict[str, Any]) -> None:
+    try:
+        with get_db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            append_audit_entry(conn.cursor(), user["username"], action,
+                               hashlib.sha256(question.encode("utf-8")).hexdigest()[:16],
+                               hashlib.sha256(question.encode("utf-8")).hexdigest(),
+                               {"question": question[:200], "provider": result.get("provider", {}).get("provider"),
+                                "model": result.get("provider", {}).get("model"),
+                                "verified": result.get("verified_count"), "total": result.get("total_claims")})
+    except Exception:  # auditing must never break the answer, but failures are logged loudly
+        logger.exception("could not audit AI query")
+
+
+def _run_ai(user: Dict[str, Any], question: str, action: str) -> Dict[str, Any]:
+    vault_map = _vault_text_map()
+    try:
+        result = ai_analyst.analyze(question, vault_map, _filenames(), _engine_findings())
+    except llm.LLMError as exc:
+        # Graceful degradation: keep the demo alive with the deterministic engine.
+        fallback = MechanicalCitationVerifier.answer_and_verify_query(
+            query=question, evidence_vault_map=vault_map, stored_facts_map={})
+        return {"status": "LLM_UNAVAILABLE", "error": str(exc), "provider": llm.get_config().public(),
+                "fallback": fallback, "verified_claims": [], "rejected_claims": [], "total_claims": 0,
+                "verified_count": 0, "grounding_fidelity_pct": 0.0, "overall_status": "UNVERIFIED_OR_EMPTY"}
+    _audit_ai(user, action, question, result)
+    return result
+
+
+@protected.get("/api/ai/status")
+def ai_status():
+    return llm.get_config().public()
+
+
+@protected.post("/api/ai/ask")
+def ai_ask(req: AIRequest, user: Dict[str, Any] = Depends(require_user)):
+    return _run_ai(user, req.question, "AI_QUERY")
+
+
+@protected.post("/api/ai/solve")
+def ai_solve(user: Dict[str, Any] = Depends(require_user)):
+    return _run_ai(user, ai_analyst.SOLVE_QUESTION, "AI_CASE_BRIEF")
+
+
+@protected.post("/api/ai/ping")
+def ai_ping(user: Dict[str, Any] = Depends(require_admin)):
+    return llm.ping()
+
+
+@protected.post("/api/ai/config")
+def ai_set_config(req: AIConfigRequest, user: Dict[str, Any] = Depends(require_admin)):
+    try:
+        cfg = llm.set_runtime(req.provider, req.model, req.api_key)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        append_audit_entry(conn.cursor(), user["username"], "AI_PROVIDER_CHANGED", cfg.provider, "0" * 64,
+                           {"provider": cfg.provider, "model": cfg.model, "key_supplied": bool(req.api_key)})
+    return cfg.public()  # the key is never echoed back
 
 
 @protected.get("/api/ml/anomalies")

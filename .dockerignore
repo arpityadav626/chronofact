@@ -1,5 +1,17 @@
 .env
+.git
 data/
 __pycache__/
 *.pyc
 training_results/
+score-runs/
+model-runs/
+*.mp4
+*.mp3
+*.pptx
+*.pdf
+*.docx
+*.zip
+presentation/
+docs/
+node_modules/
