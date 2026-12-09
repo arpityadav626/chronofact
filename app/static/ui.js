@@ -319,22 +319,22 @@
       function X(lon) { return offX + (lon - minLon) * k * sc; }
       function Y(lat) { return H - offY - (lat - minLat) * sc; }
       var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Plot of cell towers in time order", style: "width:100%;height:auto;background:var(--low);border:1px solid var(--outline);border-radius:12px" });
-      for (var gx = 1; gx < 8; gx++) svg.appendChild(svgEl("line", { x1: gx * W / 8, y1: 0, x2: gx * W / 8, y2: H, stroke: "#E4E2DA", "stroke-width": 1 }));
-      for (var gy = 1; gy < 5; gy++) svg.appendChild(svgEl("line", { x1: 0, y1: gy * H / 5, x2: W, y2: gy * H / 5, stroke: "#E4E2DA", "stroke-width": 1 }));
+      for (var gx = 1; gx < 8; gx++) svg.appendChild(svgEl("line", { x1: gx * W / 8, y1: 0, x2: gx * W / 8, y2: H, stroke: "#DCE0E5", "stroke-width": 1 }));
+      for (var gy = 1; gy < 5; gy++) svg.appendChild(svgEl("line", { x1: 0, y1: gy * H / 5, x2: W, y2: gy * H / 5, stroke: "#DCE0E5", "stroke-width": 1 }));
       var legByKey = {}; (g.legs || []).forEach(function (l) { legByKey[l.msisdn + "|" + l.from_time_ist + "|" + l.to_time_ist] = l; });
       for (var i = 1; i < pts.length; i++) {
         var a = pts[i - 1], b = pts[i]; if (a.msisdn !== b.msisdn) continue;
         var bad = (legByKey[a.msisdn + "|" + a.time_ist + "|" + b.time_ist] || {}).implausible;
         if (a.lat === b.lat && a.lon === b.lon) continue;
-        svg.appendChild(svgEl("line", { x1: X(a.lon), y1: Y(a.lat), x2: X(b.lon), y2: Y(b.lat), stroke: bad ? "#A82020" : "#0F6E6E", "stroke-width": 2, "stroke-dasharray": bad ? "6 5" : "none", opacity: .8 }));
+        svg.appendChild(svgEl("line", { x1: X(a.lon), y1: Y(a.lat), x2: X(b.lon), y2: Y(b.lat), stroke: bad ? "#991B1B" : "#1D3557", "stroke-width": 2, "stroke-dasharray": bad ? "6 5" : "none", opacity: .8 }));
       }
       var towers = {}, order = [];
       pts.forEach(function (p, idx) { var key = p.tower + "|" + p.lat + "|" + p.lon; if (!towers[key]) { towers[key] = { p: p, n: order.length + 1, visits: 0 }; order.push(key); } towers[key].visits++; p.n = towers[key].n; });
       order.forEach(function (key) {
         var t = towers[key], cx = X(t.p.lon), cy = Y(t.p.lat);
-        svg.appendChild(svgEl("circle", { cx: cx, cy: cy, r: 15, fill: "#0F6E6E" }));
+        svg.appendChild(svgEl("circle", { cx: cx, cy: cy, r: 15, fill: "#1D3557" }));
         svg.appendChild(svgEl("text", { x: cx, y: cy + 5, "text-anchor": "middle", fill: "#fff", "font-size": 14, "font-weight": 700 }, t.n));
-        svg.appendChild(svgEl("text", { x: cx, y: cy - 22, "text-anchor": "middle", fill: "#1B1B1D", "font-size": 12, "font-weight": 600 }, t.p.tower + (t.visits > 1 ? " (x" + t.visits + ")" : "")));
+        svg.appendChild(svgEl("text", { x: cx, y: cy - 22, "text-anchor": "middle", fill: "#111827", "font-size": 12, "font-weight": 600 }, t.p.tower + (t.visits > 1 ? " (x" + t.visits + ")" : "")));
       });
       s.appendChild(svg);
       s.appendChild(h("p", { class: "small muted", style: "margin-top:.6rem", text: g.note }));
