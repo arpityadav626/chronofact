@@ -15,7 +15,7 @@ if not exist "venv\Scripts\activate.bat" (
 )
 call venv\Scripts\activate.bat
 
-python -c "import fastapi, jwt, cryptography" >nul 2>&1
+python -c "import fastapi, jwt, cryptography, pypdf" >nul 2>&1
 if errorlevel 1 (
   echo Installing dependencies (first run only, needs internet)...
   python -m pip install -q -r requirements.txt
