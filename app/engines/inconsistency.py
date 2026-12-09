@@ -141,6 +141,16 @@ class InconsistencyRadarEngine:
     # --------------------------------------------------------------------------
     # RULE 1: ALIBI STATEMENT VS SERVER TELEMETRY
     # --------------------------------------------------------------------------
+    @staticmethod
+    def _same_person(chat_actor: Optional[str], log_user: Optional[str]) -> bool:
+        """Chat names and login names are different spellings of a person (Rohit Verma / rohit.verma / rverma).
+        Link them only when a name part (3+ letters) is shared. With no actor on either side, do not block the rule."""
+        tok = lambda t: {w for w in re.split(r"[^a-z]+", (t or "").lower()) if len(w) >= 3}
+        a, b = tok(chat_actor), tok(log_user)
+        if not a or not b:
+            return True
+        return bool(a & b) or any(x.startswith(y) or y.startswith(x) for x in a for y in b if min(len(x), len(y)) >= 4)
+
     @classmethod
     def _detect_alibi_server_contradictions(
         cls,
@@ -171,6 +181,8 @@ class InconsistencyRadarEngine:
                 log_dt = parse_iso_datetime(log.get("t_min") or "")
                 if not log_dt:
                     continue
+                if not cls._same_person(chat.get("actor"), log.get("actor") if log.get("actor") not in (None, "", "Unknown", "System") else log_text.split(",")[1] if log_text.count(",") >= 1 else ""):
+                    continue  # activity by a different account says nothing about this person's claim
 
                 # A "I'm asleep/offline" statement is forward-looking: only activity AFTER it contradicts it.
                 # (The old window started 30 minutes BEFORE the statement, so a normal login just before
@@ -242,6 +254,7 @@ class InconsistencyRadarEngine:
                                 "timestamp_utc": log_dt.isoformat()
                             },
                             "benign_explanations": [
+                                "The chat name and the login name were linked only because they share a name part; confirm they are the same person.",
                                 "Automated cron batch background task or daemon authenticated under user's API key without keyboard interaction.",
                                 "Shared credentials across family member, domestic staff, or organizational colleague.",
                                 "Device local hardware clock unsynchronized (client was set to non-NTP time offset).",

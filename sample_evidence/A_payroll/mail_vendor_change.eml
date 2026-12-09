@@ -1,0 +1,23 @@
+Received: from mail.corp.example (10.0.5.7) by mx.example.in; Fri, 10 Oct 2025 21:05:44 +0530
+From: "Rohit Verma" <rohit.verma@corp-example.in>
+To: "Meena Kapoor" <meena.kapoor@corp-example.in>
+Cc: finance-audit@corp-example.in
+Subject: =?UTF-8?B?VmVuZG9yIGJhbmsgZGV0YWlscyDigJMgdXJnZW50?=
+Date: Fri, 10 Oct 2025 09:35:12 -0500
+Message-ID: <vendor-change-7781@corp-example.in>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BND"
+
+--BND
+Content-Type: text/plain; charset="utf-8"
+
+Please update vendor ACME Supplies to account 50100234567890 (IFSC HDFC0001234).
+Attached is the signed approval letter, exported earlier today from the finance server.
+
+--BND
+Content-Type: application/pdf; name="approval_letter.pdf"
+Content-Disposition: attachment; filename="approval_letter.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--BND--

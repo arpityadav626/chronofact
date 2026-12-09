@@ -51,6 +51,7 @@ from .core.safety import build_fts_query, resolve_inside, sanitize_filename
 from .core.security import add_security_headers, rate_limit_middleware
 from .engines.entity_extractor import extract_all_entities
 from .parsers.doc_text import extract_text_ex, ocr_engine
+from .parsers.chat_parser import json_chat_to_text, read_text
 from .engines.inconsistency import detect_inconsistencies
 from .engines.ml_anomaly import ForensicLogAnomalyModel
 from .engines.ml_engine import global_ml_engine
@@ -282,6 +283,12 @@ def process_evidence_ingestion(
     parse_dir = tempfile.mkdtemp(prefix="cf_parse_")
     parse_path = Path(parse_dir) / safe_name
     parse_path.write_bytes(file_bytes)  # short-lived plaintext copy for the parsers only
+    if safe_name.lower().endswith(".json"):  # Telegram-style chat export: parse it as a chat so messages keep their times
+        converted = json_chat_to_text(read_text(parse_path))
+        if converted:
+            ftype = "CHAT_EXPORT"
+            parse_path = Path(parse_dir) / (Path(safe_name).stem + ".txt")
+            parse_path.write_text(converted, encoding="utf-8")
 
     try:
         digest = ForensicHashEngine.compute_dual_hash_bytes(file_bytes, evidence_id=evidence_id, filename=safe_name)
@@ -391,13 +398,18 @@ def _document_facts(evidence_id: str, text: str, method: str, uploader: str, now
     return facts
 
 
-_ENT_KEYS = {"ips": "IP", "emails": "EMAIL", "urls": "URL", "files": "FILE", "phone_numbers": "PHONE"}
+_ENT_KEYS = {"ips": "IP", "emails": "EMAIL", "urls": "URL", "files": "FILE", "phone_numbers": "PHONE", "accounts": "ACCOUNT"}
 
 
 def _norm_entity(kind: str, v: str) -> str:
     v = v.strip()
     if kind == "PHONE":
-        return "".join(ch for ch in v if ch.isdigit() or ch == "+")
+        d = "".join(ch for ch in v if ch.isdigit())
+        if len(d) == 12 and d.startswith("91"):
+            d = d[2:]  # +91 98765 01234 and 9876501234 are the same Indian mobile number
+        elif len(d) == 11 and d.startswith("0"):
+            d = d[1:]
+        return d
     return v.lower() if kind in ("EMAIL", "URL", "FILE") else v
 
 

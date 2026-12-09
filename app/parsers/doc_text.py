@@ -45,6 +45,8 @@ class _Strip(HTMLParser):
             self.out.append("\n")
 
     def handle_endtag(self, tag):
+        if tag in ("td", "th") and not self._skip:
+            self.out.append(" | ")
         if tag in ("script", "style") and self._skip:
             self._skip -= 1
         elif tag in self.BLOCK:
@@ -59,6 +61,7 @@ def _html(data: bytes) -> str:
     p = _Strip()
     p.feed(_decode(data))
     text = "".join(p.out)
+    text = re.sub(r"[ \t]*\|[ \t]*\n", "\n", text)
     return re.sub(r"\n\s*\n+", "\n", text).strip()
 
 
@@ -68,7 +71,11 @@ def _docx(data: bytes) -> str:
             xml = z.read("word/document.xml").decode("utf-8", errors="replace")
     except (zipfile.BadZipFile, KeyError):
         return ""
+    xml = re.sub(r"</w:p>\s*</w:tc>", "</w:tc>", xml)
+    xml = re.sub(r"</w:tc>", " | ", xml)
+    xml = re.sub(r"</w:tr>", "\n", xml)
     xml = re.sub(r"</w:p>", "\n", xml)
+    xml = re.sub(r" \| \n", "\n", xml)
     xml = re.sub(r"<w:tab/>", "\t", xml)
     xml = re.sub(r"<[^>]+>", "", xml)
     xml = xml.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&apos;", "'")
