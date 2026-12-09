@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case workbench - ChronoFact</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+<link rel="stylesheet" href="/static/ui.css?v=46">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="rail-top">
+      <div class="brandrow"><span class="logo"><span class="ms" aria-hidden="true">schedule</span></span>
+        <div class="brandtxt"><b>ChronoFact</b><small>SUTRAM 2026</small></div></div>
+      <div class="casebox"><small>Active case</small><div class="casepick" id="casename">Current case</div><button class="newcase" id="newcase" type="button"><span class="ms" aria-hidden="true">add</span> New case</button></div>
+      <nav id="nav" aria-label="Case navigation"></nav>
+    </div>
+    <div class="rail-bottom">
+      <div class="vault"><span class="ms" aria-hidden="true">lock</span><span id="vaultnote">Encrypted vault</span></div>
+      <div class="userrow"><span class="avatar" id="avatar" aria-hidden="true">?</span>
+        <div><b id="who">-</b><small id="role"></small></div>
+        <a class="iconbtn" href="#settings" aria-label="AI settings"><span class="ms" aria-hidden="true">settings</span></a></div>
+      <div class="rail-tools"><span class="sizes" aria-label="Text size"><button id="sz-" type="button" aria-label="Smaller text">A-</button> <button id="sz+" type="button" aria-label="Larger text">A+</button></span><button id="out" type="button">Sign out</button></div>
+    </div>
+  </aside>
+  <div class="content">
+    <header class="topbar">
+      <nav class="crumb" aria-label="Breadcrumb"><span>Cases / <span id="crumbcase">Current case</span></span><span class="ms" aria-hidden="true">chevron_right</span><b id="crumbpage">Overview</b></nav>
+      <span class="chip" id="demochip" hidden>Synthetic demo data</span>
+    </header>
+    <main id="main" tabindex="-1"></main>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/static/ui.js?v=46"></script>
+</body>
+</html>

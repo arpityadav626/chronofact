@@ -1,7 +1,21 @@
+# Basic:            docker compose up -d --build
+# With local AI:    docker compose --profile local-ai up -d --build
+#                   docker compose exec ollama ollama pull llama3.1:8b
+#                   (and in .env:  LLM_PROVIDER=ollama   LLM_BASE_URL=http://ollama:11434)
 services:
   chronofact:
     build: .
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]   # exposed to this machine only; put a TLS proxy in front for the internet
     env_file: .env
     volumes: ["./data:/app/data"]
     restart: unless-stopped
+
+  ollama:
+    profiles: ["local-ai"]
+    image: ollama/ollama:latest
+    volumes: ["ollama-models:/root/.ollama"]
+    restart: unless-stopped
+    # No published port: only the chronofact container can reach it, so evidence never leaves the host.
+
+volumes:
+  ollama-models:

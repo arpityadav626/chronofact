@@ -583,11 +583,27 @@ def verify_case_integrity(
                 )
 
             # 2. Re-read physical file in 64KB chunks and recalculate dual digests
-            digest = ForensicHashEngine.compute_dual_hash(
-                file_path=storage_path,
-                evidence_id=evidence_id,
-                preserve_timestamps=True
-            )
+            from . import vault as _vault
+            try:
+                with open(storage_path, "rb") as _fh:
+                    _encrypted = _vault.is_encrypted_bytes(_fh.read(4))
+                if _encrypted:
+                    digest = ForensicHashEngine.compute_dual_hash_bytes(
+                        _vault.load(storage_path), evidence_id=evidence_id, filename=filename)
+                else:
+                    digest = ForensicHashEngine.compute_dual_hash(
+                        file_path=storage_path, evidence_id=evidence_id, preserve_timestamps=True)
+            except _vault.VaultError as exc:
+                raise ForensicIntegrityViolationError(
+                    evidence_id=evidence_id,
+                    filename=filename,
+                    file_path=str(storage_path),
+                    expected_sha256=expected_sha256,
+                    actual_sha256="VAULT_AUTHENTICATION_FAILED",
+                    expected_size_bytes=expected_size,
+                    actual_size_bytes=0,
+                    tamper_detail=str(exc)
+                )
 
             # 3. Assert exact byte length
             if digest.size_bytes != expected_size:

@@ -1,5 +1,8 @@
 # ⚖️ CHRONOFACT 2.0 — National Judicial Cyber Forensic Intelligence Workbench
 
+> **New in 3.0:** AI analyst (Ollama or API keys) behind a mechanical citation gate, Google Sign-In, and a rebuilt UI. See [DEPLOY.md](DEPLOY.md) for setup and deployment.
+
+
 > **Verifiable, Uncertainty-Aware Digital Evidence Reasoning & Statutory Admissibility Engine**  
 > **Compliant with Section 63(4) of Bharatiya Sakshya Adhiniyam, 2023 (BSA)**  
 > 
@@ -342,6 +345,7 @@ This project is licensed under the **Apache License 2.0**. See the [LICENSE](LIC
 - The audit log is append-only (DB triggers) and `GET /api/audit/verify` recomputes the whole chain. It is tamper-*evident*, not tamper-proof: anchor the head hash externally (signed, printed or timestamped) for real assurance.
 - **Citation gate:** answers are extractive (verbatim excerpts), so "no fabricated quotes" holds by construction. It does not make the *interpretation* correct.
 - **ML is a triage aid.** Metrics come from a synthetic dataset (perfect holdout scores indicate the generator is easy, not real-world accuracy). IsolationForest flags a fixed fraction of any data.
+- **Vault encryption:** set `CHRONOFACT_VAULT_KEY_B64` (`python -m app.core.vault`); exhibits are AES-256-GCM encrypted at rest and hashes always refer to the plaintext.
 - **Not air-gapped as shipped:** the pages load Tailwind, Lucide and Google Fonts from CDNs. Vendor them locally (and pin versions) before claiming offline operation.
 - **Legal:** the certificate is a draft. Admissibility is decided by the court; this tool is not legal advice and is not a FIPS-validated module (it uses standard SHA-256/SHA3-256 algorithms through Python/OpenSSL).
 - Chat exports have no UTC offset; correlation rules assume `CHRONOFACT_ASSUMED_CHAT_TZ` (default +05:30) and disclose that in each finding.

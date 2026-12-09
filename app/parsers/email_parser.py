@@ -1,4 +1,5 @@
 import email
+import re
 from email import policy
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone, timedelta
@@ -41,16 +42,32 @@ def parse_eml_file(file_path: Path, evidence_id: str) -> Dict[str, Any]:
         t_max = "9999-12-31T23:59:59Z"
         tz_basis = "missing_date"
 
-    # Extract plain text body
-    body_text = ""
-    if msg.is_multipart():
-        for part in msg.walk():
-            ctype = part.get_content_type()
-            cdispo = str(part.get("Content-Disposition"))
-            if ctype == "text/plain" and "attachment" not in cdispo:
-                body_text += part.get_payload(decode=True).decode(errors="replace") + "\n"
-    else:
-        body_text = msg.get_payload(decode=True).decode(errors="replace")
+    # Plain-text body (falls back to HTML text) and a list of attachments. Never crashes on odd MIME parts.
+    body_text, attachments = "", []
+    parts = list(msg.walk()) if msg.is_multipart() else [msg]
+    for part in parts:
+        if part.is_multipart():
+            continue
+        ctype = part.get_content_type()
+        fname = part.get_filename()
+        if fname or "attachment" in str(part.get("Content-Disposition")):
+            try:
+                size = len(part.get_payload(decode=True) or b"")
+            except Exception:
+                size = 0
+            attachments.append(f"{fname or 'unnamed'} ({ctype}, {size} bytes)")
+            continue
+        if ctype in ("text/plain", "text/html"):
+            try:
+                payload = part.get_payload(decode=True) or b""
+                txt = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+            except Exception:
+                txt = ""
+            if ctype == "text/html":
+                txt = re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style).*?</\1>", "", txt))
+                if body_text.strip():
+                    continue
+            body_text += txt + "\n"
 
     # Received chain (vital for spoofing & skew detection)
     received_headers = msg.get_all("Received", [])
@@ -65,7 +82,9 @@ def parse_eml_file(file_path: Path, evidence_id: str) -> Dict[str, Any]:
         "evidence_id": evidence_id,
         "fact_type": "EMAIL_MESSAGE",
         "locator": f"Message-ID: {message_id}",
-        "raw_text": f"From: {from_header}\nTo: {to_header}\nSubject: {subject_header}\nDate: {date_header}\n\n{body_text.strip()}",
+        "raw_text": (f"From: {from_header}\nTo: {to_header}\n" + (f"Cc: {msg.get('Cc')}\n" if msg.get("Cc") else "") +
+                     f"Subject: {subject_header}\nDate: {date_header}\n" +
+                     (("Attachments: " + "; ".join(attachments) + "\n") if attachments else "") + f"\n{body_text.strip()}"),
         "actor": from_header,
         "t_min": t_min,
         "t_max": t_max,

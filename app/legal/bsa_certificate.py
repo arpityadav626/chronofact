@@ -33,8 +33,8 @@ class BSACertificateEngine:
         organization: str = "State Cyber Crime Police Station",
         evidence_items: Optional[List[Dict[str, Any]]] = None,
         audit_chain: Optional[List[Dict[str, Any]]] = None,
-        seizure_location: str = "Cyber Crime Unit Forensic Vault",
-        hardware_particulars: str = "Air-Gapped Offline Digital Evidence Workstation (Intel Core i9, ECC Memory, Write-Blocked Storage)"
+        seizure_location: str = "[PLACE OF EXAMINATION - TO BE FILLED]",
+        hardware_particulars: str = "[DEVICE / SYSTEM PARTICULARS - TO BE FILLED BY THE CERTIFYING PERSON]"
     ) -> Dict[str, Any]:
         """
         Generates a legally binding Certificate under Section 63(4) of BSA 2023.
@@ -100,7 +100,7 @@ class BSACertificateEngine:
                 f"I, {investigator_name}, holding the rank of {investigator_designation} at {organization}, "
                 f"do hereby solemnly affirm and state under Section 63(4) of the Bharatiya Sakshya Adhiniyam, 2023 that:\n"
                 f"1. The electronic records set out in the Schedule hereunder were extracted, ingested, and processed "
-                f"using the CHRONOFACT Air-Gapped Digital Forensic Investigation Workbench at {seizure_location}.\n"
+                f"using the CHRONOFACT Digital Forensic Investigation Workbench at {seizure_location}.\n"
                 f"2. The computing devices and hardware storage mediums described above were operating properly at all material times, "
                 f"and during the relevant custody period, the lawful operation thereof was under my direct official management.\n"
                 f"3. No unauthorized person had access to the storage vault, and the electronic records produced are true, "
@@ -251,7 +251,8 @@ def generate_bsa_section_63_certificate(
     investigator_designation: str = "Cyber Forensic Examiner (FSL Grade-I)",
     organization: str = "State Cyber Crime Investigation Cell",
     evidence_items: Optional[List[Dict[str, Any]]] = None,
-    audit_chain: Optional[List[Dict[str, Any]]] = None
+    audit_chain: Optional[List[Dict[str, Any]]] = None,
+    seizure_location: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Backward-compatible entry point for generate_bsa_section_63_certificate."""
     return BSACertificateEngine.generate_bsa_section_63_certificate(
@@ -260,5 +261,6 @@ def generate_bsa_section_63_certificate(
         investigator_designation=investigator_designation,
         organization=organization,
         evidence_items=evidence_items or [],
-        audit_chain=audit_chain or []
+        audit_chain=audit_chain or [],
+        **({"seizure_location": seizure_location} if seizure_location else {}),
     )
