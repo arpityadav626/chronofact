@@ -208,14 +208,14 @@
     page("Evidence", "Each exhibit is hashed with SHA-256 and SHA-3-256 when it arrives, then locked in the vault.");
     var s = sheet();
     if (!state.evidence.length) { s.appendChild(h("p", { text: "No exhibits yet. Add some from the overview." })); s.appendChild(h("a", { class: "btn", href: "#overview" }, "Go to overview")); return; }
-    var rows = state.evidence.map(function (e) {
-      return h("tr", null, h("td", null, h("strong", { text: e.filename }), h("div", { class: "muted small raw", text: e.id })),
+    var rows = state.evidence.map(function (e, n) {
+      return h("tr", null, h("td", { class: "exno" }, h("span", { class: "tent", text: n + 1 })), h("td", null, h("strong", { text: e.filename }), h("div", { class: "muted small raw", text: e.id })),
         h("td", { text: (e.file_type || "").replace("_", " ").toLowerCase() }), h("td", { text: fmtBytes(e.size_bytes || 0) }),
         h("td", { class: "raw", title: e.sha256, text: shortHash(e.sha256) }),
         h("td", null, h("button", { class: "btn quiet", type: "button", onclick: function () { inspect(e); } }, "Details")));
     });
     s.appendChild(h("div", { class: "tbl-wrap" }, h("table", null,
-      h("thead", null, h("tr", null, ["Exhibit", "Type", "Size", "SHA-256", ""].map(function (t) { return h("th", { text: t }); }))), h("tbody", null, rows))));
+      h("thead", null, h("tr", null, ["", "Exhibit", "Type", "Size", "SHA-256", ""].map(function (t) { return h("th", { text: t }); }))), h("tbody", null, rows))));
     s.appendChild(h("div", { id: "inspect" }));
   };
   function inspect(e) {
