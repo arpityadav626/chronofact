@@ -10,14 +10,14 @@ if errorlevel 1 (
 )
 
 if not exist "venv\Scripts\activate.bat" (
-  echo Creating virtual environment (first run only)...
+  echo Creating virtual environment - first run only...
   python -m venv venv
 )
 call venv\Scripts\activate.bat
 
 python -c "import fastapi, jwt, cryptography, pypdf" >nul 2>&1
 if errorlevel 1 (
-  echo Installing dependencies (first run only, needs internet)...
+  echo Installing dependencies - first run only, needs internet...
   python -m pip install -q -r requirements.txt
   if errorlevel 1 ( echo [ERROR] pip install failed & pause & exit /b 1 )
 )
