@@ -134,7 +134,7 @@
     })));
     var add = sheet(state.evidence.length ? "Add more evidence" : "Add evidence");
     uploadPanel(add);
-    if (state.evidence.length && state.me && state.me.role === "examiner")
+    if (state.evidence.length)
       add.appendChild(h("div", { class: "actions" }, h("button", { class: "btn quiet", type: "button", onclick: newCaseDialog }, "Start a new case")));
 
     if (state.evidence.length) {
@@ -538,7 +538,7 @@
         a.download = "BSA63_certificate_DRAFT.json"; a.click(); URL.revokeObjectURL(a.href);
       }).catch(function (er) { toast(er.message, true); }).then(function () { busy(gb, false, "Download draft"); });
     });
-    if (state.me && state.me.role === "examiner") dangerZone();
+    dangerZone();
   };
 
   views.export = function () {
@@ -665,7 +665,7 @@
     fetch("/api/auth/config").then(function (r) { return r.json(); }).then(function (c) {
       if (c && c.demo_mode) document.getElementById("vaultnote").textContent = "Encrypted vault, local";
     }).catch(function () {});
-    var nb = document.getElementById("newcase"); if (nb && v.user.role === "examiner") { nb.hidden = false; nb.addEventListener("click", newCaseDialog); }
+    var nb = document.getElementById("newcase"); if (nb) { nb.hidden = false; nb.addEventListener("click", newCaseDialog); }
     document.getElementById("role").textContent = v.user.role === "examiner" ? "Lead examiner" : "Analyst";
     return loadBasics().then(route);
   }).catch(function (e) { main.appendChild(h("div", { class: "notice bad", text: "Could not load the workbench: " + e.message })); });
