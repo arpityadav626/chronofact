@@ -116,3 +116,16 @@ td.raw{overflow-wrap:anywhere}
   .cols{grid-template-columns:1fr} .facts div+div{border-left:0;border-top:1.5px solid var(--line)}
 }
 @media (prefers-reduced-motion:reduce){.spinner{animation-duration:2s}}
+
+.btn.tiny{padding:.2rem .55rem;font-size:.82rem;font-weight:500}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff} .btn.danger:disabled{opacity:.4}
+.filters{display:flex;flex-wrap:wrap;gap:1rem;align-items:end} .filters .field{min-width:200px;flex:1 1 200px;margin-bottom:.5rem}
+.staged{margin:.8rem 0;padding-left:1.1rem} .results{list-style:none;padding:0;margin:1rem 0 0} .results li{margin:.4rem 0}
+.hashrow{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.4rem 0} .hashrow code{word-break:break-all;flex:1 1 320px}
+.hexv{font:.8rem/1.45 "IBM Plex Mono",monospace;background:var(--ink);color:#E8EEEC;padding:.8rem;border-radius:var(--r);overflow:auto;max-height:340px;margin-top:.8rem}
+.chips{border:1.5px solid var(--line);border-radius:var(--r);padding:.6rem .8rem;margin:0 0 1rem} .chips legend{font-weight:600;font-size:.92rem;padding:0 .3rem}
+.chip{display:inline-flex;align-items:center;gap:.3rem;margin:.2rem .9rem .2rem 0;font-size:.92rem}
+.ideas{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-top:.8rem}
+.mlevel{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.4rem 0}
+.sizes{display:inline-flex;gap:.3rem;margin-right:.4rem} .sizes button{background:transparent;color:inherit;border:1px solid #5b7480;border-radius:6px;padding:.1rem .45rem;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -7,7 +7,9 @@ Security model (v2):
   * Audit entries are appended inside the same DB transaction as the action they describe.
   * Nothing in this module fabricates evidence: a missing exhibit is reported as an integrity problem.
 """
+import csv
 import hashlib
+import io
 import json
 import logging
 import os
@@ -15,6 +17,7 @@ import shutil
 import sqlite3
 import tempfile
 import uuid
+import zipfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,7 +26,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -56,6 +59,7 @@ from .engines.verifier import MechanicalCitationVerifier
 from .legal.bsa_certificate import generate_bsa_section_63_certificate
 from .parsers.chat_parser import parse_chat_file
 from .parsers.csv_log_parser import parse_csv_log_file
+from .parsers.doc_text import extract_text
 from .parsers.email_parser import parse_eml_file
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -307,7 +311,8 @@ def process_evidence_ingestion(
                 )
                 append_audit_entry(cursor, uploaded_by, "EVIDENCE_INGESTION_DUAL_HASH", evidence_id, sha256_hash,
                                    {"filename": safe_name, "original_filename": original_name, "file_type": ftype,
-                                    "size_bytes": file_size, "sha3_256": sha3_256_hash})
+                                    "size_bytes": file_size, "sha3_256": sha3_256_hash,
+                                     "source": str(source_description)[:200]})
 
                 if ftype == "EMAIL":
                     extracted_facts = parse_eml_file(parse_path, evidence_id)["facts"]
@@ -316,7 +321,7 @@ def process_evidence_ingestion(
                 elif ftype == "SERVER_LOG":
                     extracted_facts = parse_csv_log_file(parse_path, evidence_id)["facts"]
                 else:
-                    raw_txt = file_bytes.decode("utf-8", errors="replace")
+                    raw_txt = extract_text(safe_name, file_bytes)
                     extracted_facts = [{
                         "id": f"F-DOC-{uuid.uuid4().hex[:8]}",
                         "evidence_id": evidence_id,
@@ -364,10 +369,24 @@ def process_evidence_ingestion(
     return result
 
 
+def _compose_source(source_description: str, device_type: str, owner: str, acquisition_tool: str, notes: str) -> str:
+    parts = []
+    for label, val in (("device", device_type), ("owner", owner), ("tool", acquisition_tool), ("notes", notes)):
+        v = " ".join(str(val or "").split())[:120]
+        if v:
+            parts.append(f"{label}: {v}")
+    base = " ".join(str(source_description or "").split())[:100] or "Lawfully seized evidence exhibit"
+    return (base + (" | " + "; ".join(parts) if parts else ""))[:500]
+
+
 @protected.post("/api/upload")
 async def upload_evidence(
     file: UploadFile = File(...),
     source_description: str = Form("Lawfully seized evidence exhibit"),
+    device_type: str = Form(""),
+    owner: str = Form(""),
+    acquisition_tool: str = Form(""),
+    notes: str = Form(""),
     user: Dict[str, Any] = Depends(require_user),
 ):
     content = await file.read(MAX_UPLOAD_BYTES + 1)
@@ -377,7 +396,8 @@ async def upload_evidence(
         raise HTTPException(400, "Empty file")
     # actor is the authenticated account - never a client-supplied name
     return await run_in_threadpool(
-        process_evidence_ingestion, file.filename or "unnamed_exhibit.bin", content, source_description, user["username"]
+        process_evidence_ingestion, file.filename or "unnamed_exhibit.bin", content,
+        _compose_source(source_description, device_type, owner, acquisition_tool, notes), user["username"]
     )
 
 
@@ -553,20 +573,22 @@ class QueryRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=1000)
 
 
-def _safe_text(p: Path) -> str:
+def _safe_text(p: Path, filename: str = "") -> str:
+    """Readable text of an exhibit (PDF/DOCX/JSON/HTML are converted). Used by the AI AND by the citation gate."""
     try:
-        return vault.load(p).decode("utf-8", errors="replace")
+        data = vault.load(p)
     except vault.VaultError:
         return ""
+    return extract_text(filename, data)
 
 
 def _vault_text_map(with_filename: bool = False) -> Dict[str, str]:
     with get_db() as conn:
-        items = [dict(r) for r in conn.execute("SELECT id, storage_path FROM evidence_items").fetchall()]
+        items = [dict(r) for r in conn.execute("SELECT id, storage_path, filename FROM evidence_items").fetchall()]
     vault_map: Dict[str, str] = {}
     for ev in items:
         p = Path(ev["storage_path"])
-        vault_map[ev["id"]] = _safe_text(p) if p.is_file() else ""
+        vault_map[ev["id"]] = _safe_text(p, ev["filename"]) if p.is_file() else ""
     return vault_map
 
 
@@ -606,7 +628,7 @@ def _rebuild_rag_index() -> Dict[str, int]:
         p = Path(ev["storage_path"])
         if not p.is_file():
             continue
-        for line_no, line in enumerate(_safe_text(p).splitlines(), start=1):
+        for line_no, line in enumerate(_safe_text(p, ev["filename"]).splitlines(), start=1):
             if line.strip():
                 documents.append({"id": f"CHUNK-{counter}", "text": line,
                                   "metadata": {"evidence_id": ev["id"], "filename": ev.get("filename"), "line": line_no}})
@@ -654,6 +676,7 @@ def rag_query(req: QueryRequest):
 
 # --------------------------------------------------------------------------- AI analyst (Ollama / API keys)
 class AIRequest(BaseModel):
+    evidence_ids: Optional[List[str]] = Field(default=None, max_length=200)
     question: str = Field(..., min_length=3, max_length=1000)
 
 
@@ -687,10 +710,29 @@ def _audit_ai(user: Dict[str, Any], action: str, question: str, result: Dict[str
         logger.exception("could not audit AI query")
 
 
-def _run_ai(user: Dict[str, Any], question: str, action: str) -> Dict[str, Any]:
+def _run_ai(user: Dict[str, Any], question: str, action: str,
+            evidence_ids: Optional[List[str]] = None) -> Dict[str, Any]:
     vault_map = _vault_text_map()
+    if evidence_ids:
+        wanted = set(evidence_ids)
+        vault_map = {k: v for k, v in vault_map.items() if k in wanted}
+        if not vault_map:
+            raise HTTPException(404, "None of the selected exhibits exist in this case.")
+    findings = _engine_findings()
+    if evidence_ids:
+        # keep only rule findings whose every source fact sits in a selected exhibit (no leakage of other exhibits)
+        with get_db() as conn:
+            fact_ev = {r["id"]: r["evidence_id"] for r in conn.execute("SELECT id, evidence_id FROM extracted_facts").fetchall()}
+
+        def _inside(f):
+            try:
+                ids = json.loads(f.get("fact_ids") or "[]")
+            except (ValueError, TypeError):
+                return False
+            return bool(ids) and all(fact_ev.get(i) in vault_map for i in ids)
+        findings = [f for f in findings if _inside(f)]
     try:
-        result = ai_analyst.analyze(question, vault_map, _filenames(), _engine_findings())
+        result = ai_analyst.analyze(question, vault_map, _filenames(), findings)
     except llm.LLMError as exc:
         # Graceful degradation: keep the demo alive with the deterministic engine.
         fallback = MechanicalCitationVerifier.answer_and_verify_query(
@@ -709,12 +751,16 @@ def ai_status():
 
 @protected.post("/api/ai/ask")
 def ai_ask(req: AIRequest, user: Dict[str, Any] = Depends(require_user)):
-    return _run_ai(user, req.question, "AI_QUERY")
+    return _run_ai(user, req.question, "AI_QUERY", req.evidence_ids)
+
+
+class AISolveRequest(BaseModel):
+    evidence_ids: Optional[List[str]] = Field(default=None, max_length=200)
 
 
 @protected.post("/api/ai/solve")
-def ai_solve(user: Dict[str, Any] = Depends(require_user)):
-    return _run_ai(user, ai_analyst.SOLVE_QUESTION, "AI_CASE_BRIEF")
+def ai_solve(req: Optional[AISolveRequest] = None, user: Dict[str, Any] = Depends(require_user)):
+    return _run_ai(user, ai_analyst.SOLVE_QUESTION, "AI_CASE_BRIEF", req.evidence_ids if req else None)
 
 
 @protected.post("/api/ai/ping")
@@ -903,6 +949,109 @@ def load_sample_case(user: Dict[str, Any] = Depends(require_user)):
             filename=name, file_bytes=path.read_bytes(),
             source_description=f"Synthetic sample exhibit ({name})", uploaded_by=user["username"]))
     return {"status": "SAMPLE_CASE_LOADED", "synthetic": True, "ingested": results}
+
+
+@protected.get("/api/evidence/{evidence_id}/hex")
+def evidence_hex(evidence_id: str, offset: int = 0, length: int = 512):
+    """Hex dump window of the ORIGINAL bytes (decrypted from the vault, read-only)."""
+    length = max(16, min(length, 4096))
+    offset = max(0, offset)
+    with get_db() as conn:
+        item = conn.execute("SELECT storage_path, size_bytes FROM evidence_items WHERE id = ?", (evidence_id,)).fetchone()
+    if not item:
+        raise HTTPException(404, "Evidence exhibit not found")
+    path = Path(item["storage_path"])
+    if not path.is_file():
+        raise HTTPException(410, "Exhibit file is missing from the vault - treat as an integrity violation.")
+    try:
+        raw = vault.load(path)
+    except vault.VaultError as exc:
+        raise HTTPException(500, f"Vault read failed: {exc}")
+    chunk = raw[offset:offset + length]
+    rows = []
+    for i in range(0, len(chunk), 16):
+        part = chunk[i:i + 16]
+        rows.append({"offset": offset + i, "hex": " ".join(f"{b:02x}" for b in part),
+                     "ascii": "".join(chr(b) if 32 <= b < 127 else "." for b in part)})
+    return {"evidence_id": evidence_id, "total_bytes": len(raw), "offset": offset, "rows": rows}
+
+
+@protected.get("/api/entities")
+def list_entities():
+    with get_db() as conn:
+        rows = [dict(r) for r in conn.execute(
+            """SELECT e.id, e.entity_type, e.raw_value, e.normalized_value, COUNT(m.id) AS mentions
+               FROM entities e LEFT JOIN entity_mentions m ON m.entity_id = e.id
+               GROUP BY e.id ORDER BY mentions DESC, e.entity_type LIMIT 500""").fetchall()]
+    return {"entities": rows}
+
+
+def _csv_bytes(header: List[str], rows: List[List[Any]]) -> bytes:
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(header)
+    for r in rows:
+        # neutralise spreadsheet formula injection in exported cells
+        w.writerow([("'" + c) if isinstance(c, str) and c[:1] in ("=", "+", "-", "@") else c for c in r])
+    return buf.getvalue().encode("utf-8-sig")
+
+
+@protected.get("/api/dossier")
+def court_dossier(user: Dict[str, Any] = Depends(require_user)):
+    """One ZIP for the court file: manifest, timeline, conflicts briefing, audit log, UNSIGNED BSA s.63 draft, Merkle root."""
+    with get_db() as conn:
+        evidence = [dict(r) for r in conn.execute("SELECT * FROM evidence_items ORDER BY uploaded_at ASC").fetchall()]
+        facts = [dict(r) for r in conn.execute("SELECT * FROM extracted_facts").fetchall()]
+        audit = [dict(r) for r in conn.execute("SELECT * FROM audit_log ORDER BY seq ASC").fetchall()]
+        conflicts = [dict(r) for r in conn.execute("SELECT * FROM inconsistencies ORDER BY detected_at DESC").fetchall()]
+    timeline = build_interval_timeline(facts)
+    merkle = MerkleTreeEngine.build_merkle_tree(
+        [{k: e[k] for k in ("id", "filename", "file_type", "sha256", "size_bytes")} for e in evidence])
+    cert = generate_bsa_section_63_certificate(
+        case_number="[CASE NUMBER - TO BE FILLED]", investigator_name="[NAME OF CERTIFYING OFFICER]",
+        investigator_designation="[DESIGNATION]", organization="[AGENCY / LABORATORY]",
+        evidence_items=evidence, audit_chain=audit)
+    cert["status"] = "DRAFT_UNSIGNED - not valid until signed by the certifying officer and expert"
+    chain = verify_audit_chain(audit)
+    briefing = ["CHRONOFACT - CONFLICTS BRIEFING (leads for human review, not findings)", ""]
+    for c in conflicts:
+        briefing.append(f"[{c.get('category') or c.get('rule_id')}] {c.get('title')}")
+        briefing.append(f"  {c.get('description')}")
+        try:
+            for b in json.loads(c.get("benign_explanations") or "[]"):
+                briefing.append(f"  - possible innocent explanation: {b}")
+        except (ValueError, TypeError):
+            pass
+        briefing.append("")
+    if not conflicts:
+        briefing.append("No conflicts detected.")
+    readme = (
+        "ChronoFact court dossier\n"
+        f"Generated by account: {user['username']}\n"
+        f"Exhibits: {len(evidence)}   Merkle root: {merkle.get('case_merkle_root')}\n"
+        f"Audit chain: {chain.get('status')} ({len(audit)} entries)\n\n"
+        "The BSA s.63 certificate is an UNSIGNED DRAFT. Part A/B must be signed by the named human persons.\n"
+        "Verify exhibits by recomputing SHA-256 / SHA3-256 of the original files against manifest.csv.\n")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("README.txt", readme)
+        z.writestr("manifest.csv", _csv_bytes(
+            ["id", "filename", "type", "size_bytes", "sha256", "sha3_256", "source", "uploaded_by", "uploaded_at"],
+            [[e["id"], e["filename"], e["file_type"], e["size_bytes"], e["sha256"], e.get("sha3_256", ""),
+              e.get("source_description", ""), e["uploaded_by"], e["uploaded_at"]] for e in evidence]))
+        z.writestr("timeline.csv", _csv_bytes(
+            ["time_ist", "actor", "type", "evidence_id", "content", "uncertainty"],
+            [[t.get("t_min_display_ist", ""), t.get("actor", ""), t.get("fact_type", ""), t.get("evidence_id", ""),
+              t.get("content", ""), t.get("uncertainty_label", "")] for t in timeline]))
+        z.writestr("conflicts_briefing.txt", "\n".join(briefing))
+        z.writestr("audit_log.csv", _csv_bytes(
+            ["seq", "timestamp", "actor", "action", "target_id", "prev_hash", "entry_hash"],
+            [[a["seq"], a["timestamp"], a["actor"], a["action"], a["target_id"], a["prev_hash"], a["entry_hash"]]
+             for a in audit]))
+        z.writestr("bsa63_certificate_DRAFT.json", json.dumps(cert, indent=2, default=str))
+        z.writestr("merkle.json", json.dumps(merkle, indent=2, default=str))
+    return Response(out.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="chronofact-dossier.zip"'})
 
 
 @protected.post("/api/reset")

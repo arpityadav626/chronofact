@@ -57,10 +57,27 @@
   function page(title, lead) { clear(main); main.appendChild(h("header", null, h("h1", { text: title }), lead ? h("p", { text: lead }) : null)); main.focus({ preventScroll: true }); }
   function sheet(title) { var s = h("section", { class: "sheet" }); if (title) s.appendChild(h("h3", { text: title })); main.appendChild(s); return s; }
 
+  function download(path, filename) {
+    return fetch(path, { headers: { Authorization: "Bearer " + TOKEN } }).then(function (r) {
+      if (!r.ok) throw new Error("Download failed (" + r.status + ")");
+      return r.blob();
+    }).then(function (b) { var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = filename; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000); });
+  }
+  function copyBtn(text) {
+    return h("button", { class: "btn quiet tiny", type: "button", onclick: function (e) {
+      var b = e.currentTarget;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Press Ctrl+C"; });
+      setTimeout(function () { b.textContent = "Copy"; }, 1500);
+    } }, "Copy");
+  }
+  function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem("cf_" + k) || "null"); localStorage.setItem("cf_" + k, JSON.stringify(v)); } catch (e) { return null; } }
+  function applySize() { var n = store("size") || 100; document.documentElement.style.fontSize = n + "%"; }
+  applySize();
+
   // ---------------------------------------------------------------- navigation
   var VIEWS = [
     ["overview", "Overview"], ["evidence", "Evidence"], ["timeline", "Timeline"],
-    ["conflicts", "Conflicts"], ["analyst", "AI analyst"], ["integrity", "Integrity"], ["settings", "AI settings"]
+    ["conflicts", "Conflicts"], ["people", "Entities"], ["anomalies", "Log anomalies"], ["analyst", "AI analyst"], ["integrity", "Integrity and export"], ["settings", "AI settings"]
   ];
   function renderNav(active) {
     var nav = clear(document.getElementById("nav"));
@@ -102,14 +119,7 @@
     }).catch(function () {});
 
     var add = sheet(state.evidence.length ? "Add more evidence" : "Add evidence");
-    var input = h("input", { type: "file", multiple: true, class: "sr", id: "file", "aria-label": "Choose exhibit files" });
-    var drop = h("div", { class: "drop" }, h("p", { text: "Drop exhibits here (chat exports, e-mails, CSV or log files, up to 50 MB each)." }),
-      h("label", { class: "btn", for: "file" }, "Choose files"), input);
-    ["dragover", "dragenter"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
-    ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
-    drop.addEventListener("drop", function (e) { upload(e.dataTransfer.files); });
-    input.addEventListener("change", function () { upload(input.files); });
-    add.appendChild(drop);
+    uploadPanel(add);
     var sample = h("button", { class: "btn quiet", type: "button" }, "Load synthetic sample case");
     sample.addEventListener("click", function () {
       busy(sample, true, "Loading");
@@ -125,19 +135,51 @@
     }
   };
 
-  function upload(files) {
-    if (!files || !files.length) return;
-    var list = Array.prototype.slice.call(files), ok = 0, dup = 0;
-    list.reduce(function (p, f) {
-      return p.then(function () {
-        var fd = new FormData(); fd.append("file", f);
-        return api("/api/upload", { method: "POST", body: fd }).then(function (r) {
-          if (r && r.status === "ALREADY_INGESTED") dup++; else ok++;
-        }).catch(function (e) { toast(f.name + ": " + e.message, true); });
-      });
-    }, Promise.resolve()).then(loadBasics).then(function () {
-      toast(ok + " added" + (dup ? ", " + dup + " already in the vault" : "") + "."); route();
+  var TYPES_HINT = "Chats (WhatsApp/Telegram export, .txt or .json), e-mails (.eml), logs and call records (.csv), documents (.pdf, .docx, .html, .md), up to 50 MB each.";
+  function uploadPanel(host) {
+    var staged = [];
+    var input = h("input", { type: "file", multiple: true, class: "sr", id: "file", "aria-label": "Choose exhibit files" });
+    var names = h("ul", { class: "small staged" });
+    var drop = h("div", { class: "drop" }, h("p", { text: TYPES_HINT }), h("label", { class: "btn", for: "file" }, "Choose files"), input);
+    var meta = h("div"); meta.hidden = true;
+    var fields = {};
+    [["source_description", "Where did it come from?", "For example: phone seized at the suspect's home"], ["device_type", "Device or source", "Android phone, laptop, mail server"],
+     ["owner", "Owner or suspect", "Name or alias"], ["acquisition_tool", "How it was copied", "Cellebrite, FTK Imager, manual export"], ["notes", "Notes for the record", "Anything a court should know"]].forEach(function (f) {
+      fields[f[0]] = h("input", { maxlength: f[0] === "source_description" ? 100 : 120, placeholder: f[2] });
+      meta.appendChild(h("label", { class: "field" }, h("span", { text: f[1] }), fields[f[0]]));
     });
+    var go = h("button", { class: "btn primary", type: "button" }, "Add to vault");
+    meta.appendChild(h("div", { class: "actions" }, go));
+    var results = h("ul", { class: "results" });
+    function show(files) {
+      staged = Array.prototype.slice.call(files); clear(names);
+      staged.forEach(function (f) { names.appendChild(h("li", { text: f.name + " (" + fmtBytes(f.size) + ")" })); });
+      meta.hidden = !staged.length; clear(results);
+    }
+    ["dragover", "dragenter"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+    ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
+    drop.addEventListener("drop", function (e) { show(e.dataTransfer.files); });
+    input.addEventListener("change", function () { show(input.files); });
+    go.addEventListener("click", function () {
+      busy(go, true, "Adding"); clear(results);
+      var ok = 0, dup = 0;
+      staged.reduce(function (p, f) {
+        return p.then(function () {
+          var fd = new FormData(); fd.append("file", f);
+          Object.keys(fields).forEach(function (k) { if (fields[k].value.trim()) fd.append(k, fields[k].value.trim()); });
+          return api("/api/upload", { method: "POST", body: fd }).then(function (r) {
+            var isDup = r && r.status === "ALREADY_INGESTED"; if (isDup) dup++; else ok++;
+            results.appendChild(h("li", null, h("span", { class: "tag " + (isDup ? "MEDIUM" : "LOW"), text: isDup ? "already in vault" : "added" }), " ", f.name,
+              r && r.facts_extracted != null ? h("span", { class: "muted small", text: "  " + r.facts_extracted + " facts read" }) : null));
+          }).catch(function (e) { results.appendChild(h("li", null, h("span", { class: "tag HIGH", text: "failed" }), " " + f.name + ": " + e.message)); });
+        });
+      }, Promise.resolve()).then(loadBasics).then(function () {
+        busy(go, false, "Add to vault"); renderNav("overview"); toast(ok + " added" + (dup ? ", " + dup + " already there" : "") + ".");
+        staged = []; clear(names); meta.hidden = true;
+        results.appendChild(h("li", null, h("a", { class: "btn primary", href: "#analyst" }, "Analyse with AI"), " ", h("a", { class: "btn", href: "#evidence" }, "See exhibits")));
+      });
+    });
+    host.appendChild(drop); host.appendChild(names); host.appendChild(meta); host.appendChild(results);
   }
 
   views.evidence = function () {
@@ -148,41 +190,78 @@
       return h("tr", null, h("td", null, h("strong", { text: e.filename }), h("div", { class: "muted small raw", text: e.id })),
         h("td", { text: (e.file_type || "").replace("_", " ").toLowerCase() }), h("td", { text: fmtBytes(e.size_bytes || 0) }),
         h("td", { class: "raw", title: e.sha256, text: shortHash(e.sha256) }),
-        h("td", null, h("button", { class: "btn quiet", type: "button", onclick: function () { inspect(e, s); } }, "Inspect")));
+        h("td", null, h("button", { class: "btn quiet", type: "button", onclick: function () { inspect(e); } }, "Details")));
     });
     s.appendChild(h("div", { class: "tbl-wrap" }, h("table", null,
       h("thead", null, h("tr", null, ["Exhibit", "Type", "Size", "SHA-256", ""].map(function (t) { return h("th", { text: t }); }))), h("tbody", null, rows))));
     s.appendChild(h("div", { id: "inspect" }));
   };
-  function inspect(e, host) {
+  function inspect(e) {
     var box = clear(document.getElementById("inspect")); box.appendChild(h("p", { class: "muted" }, h("span", { class: "spinner" }), " Re-reading the exhibit..."));
     api("/api/evidence/" + encodeURIComponent(e.id) + "/inspect").then(function (r) {
       clear(box);
+      box.appendChild(h("h3", { text: e.filename }));
       box.appendChild(h("div", { class: "notice " + (r.hash_matches_ledger && !r.total_anomalies ? "ok" : "warn") },
         h("strong", { text: r.hash_matches_ledger ? "Matches the hash recorded on arrival. " : "Does NOT match the recorded hash. " }),
         r.total_anomalies ? r.total_anomalies + " structural anomalies found." : "No structural anomalies found.",
-        h("div", { class: "small muted", text: "Integrity score " + r.integrity_score + "/100. First bytes: " + r.magic_bytes_hex + ". " + r.magic_description })));
+        h("div", { class: "small muted", text: "Integrity score " + r.integrity_score + "/100. " + (r.magic_description || "") })));
+      [["SHA-256", e.sha256], ["SHA-3-256", e.sha3_256]].forEach(function (x) {
+        if (x[1]) box.appendChild(h("p", { class: "hashrow" }, h("b", { text: x[0] }), h("code", { class: "raw", text: x[1] }), copyBtn(x[1])));
+      });
+      if (e.source_description) box.appendChild(h("p", { class: "small" }, h("b", { text: "Source: " }), e.source_description));
+      box.appendChild(h("p", { class: "small muted", text: "Added by " + e.uploaded_by + " on " + e.uploaded_at }));
       (r.anomalies || []).slice(0, 8).forEach(function (a) {
         box.appendChild(h("p", { class: "small" }, h("span", { class: "tag " + a.severity, text: a.severity }), " ", h("strong", { text: a.title }), " - ", a.explanation));
       });
+      var hexHost = h("div"); var more = h("button", { class: "btn quiet", type: "button" }, "Show raw bytes");
+      var ask = h("button", { class: "btn", type: "button" }, "Ask the AI about this exhibit only");
+      ask.addEventListener("click", function () { state.focus = [e.id]; location.hash = "#analyst"; });
+      var off = 0;
+      more.addEventListener("click", function () {
+        api("/api/evidence/" + encodeURIComponent(e.id) + "/hex?offset=" + off + "&length=512").then(function (x) {
+          if (!hexHost.firstChild) hexHost.appendChild(h("pre", { class: "hexv", tabindex: "0", "aria-label": "Raw bytes of the exhibit" }));
+          hexHost.firstChild.appendChild(document.createTextNode(x.rows.map(function (r) { return ("00000000" + r.offset.toString(16)).slice(-8) + "  " + (r.hex + "                                                ").slice(0, 47) + "  " + r.ascii; }).join("\n") + "\n"));
+          off += 512; if (off >= x.total_bytes) more.hidden = true; else more.textContent = "Show next 512 bytes";
+        }).catch(function (er) { toast(er.message, true); });
+      });
+      box.appendChild(h("div", { class: "actions" }, more, ask)); box.appendChild(hexHost);
+      box.scrollIntoView({ block: "nearest" });
     }).catch(function (err) { clear(box); box.appendChild(h("div", { class: "notice bad", text: err.message })); });
   }
 
   views.timeline = function () {
-    page("Timeline", "Every dated fact from every exhibit, in order. Times are shown in IST.");
+    page("Timeline", "Every dated fact from every exhibit, in order. Filter by exhibit or person, and switch the clock between IST and UTC.");
     var s = sheet(); s.appendChild(h("p", { class: "muted" }, h("span", { class: "spinner" }), " Building timeline..."));
     api("/api/timeline").then(function (r) {
       clear(s);
       var ev = (r.timeline_events || []).slice().sort(function (a, b) { return String(a.t_min).localeCompare(String(b.t_min)); });
       if (!ev.length) { s.appendChild(h("p", { text: "No dated facts yet. Add exhibits to build a timeline." })); return; }
       var names = {}; state.evidence.forEach(function (e) { names[e.id] = e.filename; });
-      var ol = h("ol", { class: "timeline" });
-      ev.forEach(function (e) {
-        ol.appendChild(h("li", null, h("time", { text: e.t_min_display_ist || e.t_min }),
-          h("span", { class: "meta", text: [e.actor && e.actor !== "Unknown" ? e.actor : null, (e.fact_type || "").replace(/_/g, " ").toLowerCase(), names[e.evidence_id], e.uncertainty_label].filter(Boolean).join(", ") }),
-          (e.content || e.raw_text) ? h("blockquote", { text: e.content || e.raw_text }) : null));
-      });
-      s.appendChild(ol);
+      var actors = Array.from(new Set(ev.map(function (e) { return e.actor; }).filter(function (a) { return a && a !== "Unknown"; }))).sort();
+      var exSel = h("select", null, h("option", { value: "", text: "All exhibits" }), state.evidence.map(function (e) { return h("option", { value: e.id, text: e.filename }); }));
+      var acSel = h("select", null, h("option", { value: "", text: "Everyone" }), actors.map(function (a) { return h("option", { value: a, text: a }); }));
+      var tz = store("tz") || "IST";
+      var tzBtn = h("button", { class: "btn quiet", type: "button" }, "Clock: " + tz);
+      s.appendChild(h("div", { class: "filters" }, h("label", { class: "field" }, h("span", { text: "Exhibit" }), exSel), h("label", { class: "field" }, h("span", { text: "Person" }), acSel), tzBtn));
+      var count = h("p", { class: "small muted" }); var host = h("div"); s.appendChild(count); s.appendChild(host);
+      function when(e) {
+        if (tz === "IST") return e.t_min_display_ist || e.t_min;
+        var d = new Date(e.t_min); return isNaN(d) ? (e.t_min || "") : d.toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+      }
+      function draw() {
+        var list = ev.filter(function (e) { return (!exSel.value || e.evidence_id === exSel.value) && (!acSel.value || e.actor === acSel.value); });
+        count.textContent = list.length + " of " + ev.length + " events";
+        clear(host); var ol = h("ol", { class: "timeline" }); host.appendChild(ol);
+        list.forEach(function (e) {
+          ol.appendChild(h("li", null, h("time", { text: when(e) }),
+            h("span", { class: "meta", text: [e.actor && e.actor !== "Unknown" ? e.actor : null, (e.fact_type || "").replace(/_/g, " ").toLowerCase(), names[e.evidence_id], e.uncertainty_label].filter(Boolean).join(", ") }),
+            (e.content || e.raw_text) ? h("blockquote", { text: e.content || e.raw_text }) : null));
+        });
+        if (!list.length) host.appendChild(h("p", { text: "Nothing matches these filters." }));
+      }
+      exSel.addEventListener("change", draw); acSel.addEventListener("change", draw);
+      tzBtn.addEventListener("click", function () { tz = tz === "IST" ? "UTC" : "IST"; store("tz", tz); tzBtn.textContent = "Clock: " + tz; draw(); });
+      draw();
     }).catch(function (e) { clear(s); s.appendChild(h("div", { class: "notice bad", text: e.message })); });
   };
 
@@ -200,6 +279,35 @@
     });
   };
 
+  views.people = function () {
+    page("Entities", "E-mail addresses, phone numbers, IP addresses and usernames found in the exhibits, with how often each appears.");
+    var s = sheet(); s.appendChild(h("p", { class: "muted" }, h("span", { class: "spinner" }), " Loading..."));
+    api("/api/entities").then(function (r) {
+      clear(s); var list = r.entities || [];
+      if (!list.length) { s.appendChild(h("p", { text: "No entities yet. Add exhibits that contain addresses, numbers or IPs." })); return; }
+      s.appendChild(h("div", { class: "tbl-wrap" }, h("table", null, h("thead", null, h("tr", null, ["Type", "Value", "Appears"].map(function (t) { return h("th", { text: t }); }))),
+        h("tbody", null, list.map(function (x) { return h("tr", null, h("td", { text: String(x.entity_type).toLowerCase() }), h("td", { class: "raw", text: x.raw_value }), h("td", { text: x.mentions })); })))));
+    }).catch(function (e) { clear(s); s.appendChild(h("div", { class: "notice bad", text: e.message })); });
+  };
+
+  views.anomalies = function () {
+    page("Log anomalies", "A statistical model ranks the log lines that look unusual. These are leads to review, not findings.");
+    var s = sheet(); var out = h("div");
+    var sel = h("select", null, [["0.1", "Strict (about 10%)"], ["0.2", "Balanced (about 20%)"], ["0.3", "Wide (about 30%)"]].map(function (o) { return h("option", { value: o[0], text: o[1], selected: o[0] === "0.2" }); }));
+    var go = h("button", { class: "btn primary", type: "button" }, "Scan the logs");
+    s.appendChild(h("div", { class: "filters" }, h("label", { class: "field" }, h("span", { text: "How many to flag" }), sel), go)); s.appendChild(out);
+    go.addEventListener("click", function () {
+      busy(go, true, "Scanning"); clear(out);
+      api("/api/ml/anomalies?contamination=" + sel.value).then(function (r) {
+        out.appendChild(h("p", { class: "small muted", text: r.total_analyzed + " log lines analysed, " + r.anomalies_detected + " flagged. " + (r.note || "") }));
+        var flagged = (r.anomalies || []).filter(function (a) { return a.is_anomaly; });
+        if (!flagged.length) { out.appendChild(h("p", { text: "Nothing stood out." })); return; }
+        out.appendChild(h("div", { class: "tbl-wrap" }, h("table", null, h("thead", null, h("tr", null, ["Time", "Line", "Why it stood out"].map(function (t) { return h("th", { text: t }); }))),
+          h("tbody", null, flagged.slice(0, 50).map(function (a) { return h("tr", null, h("td", { class: "raw", text: a.timestamp || "" }), h("td", { text: a.raw_text || a.content || a.description || "" }), h("td", { class: "small", text: (a.reasons || a.reason || a.explanation || "").toString() })); })))));
+      }).catch(function (e) { out.appendChild(h("div", { class: "notice bad", text: e.message })); }).then(function () { busy(go, false, "Scan the logs"); });
+    });
+  };
+
   // ---------------------------------------------------------------- AI analyst (the memorable screen)
   views.analyst = function () {
     page("AI analyst", "Ask in plain language. Each answer is split into claims, and each claim must quote your exhibits exactly.");
@@ -208,7 +316,19 @@
     var askBtn = h("button", { class: "btn primary", type: "submit" }, "Ask");
     var form = h("form", { class: "ask" }, h("label", { class: "field" }, h("span", { text: "Your question" }), q), askBtn);
     var brief = h("button", { class: "btn", type: "button" }, "Write a case brief");
+    var chosen = state.focus && state.focus.length ? state.focus.slice() : state.evidence.map(function (e) { return e.id; });
+    state.focus = null;
+    var chips = h("fieldset", { class: "chips" }, h("legend", { text: "Exhibits the AI may read" }));
+    state.evidence.forEach(function (e) {
+      var cb = h("input", { type: "checkbox", checked: chosen.indexOf(e.id) >= 0 });
+      cb.addEventListener("change", function () { chosen = state.evidence.map(function (x) { return x.id; }).filter(function (id) { return id === e.id ? cb.checked : chosen.indexOf(id) >= 0; }); });
+      chips.appendChild(h("label", { class: "chip" }, cb, " " + e.filename));
+    });
+    function ids() { return chosen.length === state.evidence.length ? null : chosen; }
+    if (state.evidence.length > 1) s.appendChild(chips);
     s.appendChild(form); s.appendChild(h("div", { class: "actions" }, brief));
+    var ideas = ["Who sent what to whom, and when?", "Are there statements that contradict the logs?", "What happened in the hour before the first alert?", "Which phone numbers, e-mail addresses or IPs appear in more than one exhibit?"];
+    s.appendChild(h("div", { class: "ideas" }, h("span", { class: "muted small", text: "Try: " }), ideas.map(function (t) { return h("button", { class: "btn quiet tiny", type: "button", onclick: function () { q.value = t; q.focus(); } }, t); })));
     var out = h("div", { id: "ai-out" }); main.appendChild(out);
 
     function run(path, body, btn, label) {
@@ -217,8 +337,8 @@
       post(path, body).then(function (r) { renderAI(out, r); }).catch(function (e) { clear(out); out.appendChild(h("div", { class: "notice bad", text: e.message })); })
         .then(function () { busy(btn, false, label); });
     }
-    form.addEventListener("submit", function (e) { e.preventDefault(); if (q.value.trim().length >= 3) run("/api/ai/ask", { question: q.value.trim() }, askBtn, "Ask"); });
-    brief.addEventListener("click", function () { run("/api/ai/solve", null, brief, "Write a case brief"); });
+    form.addEventListener("submit", function (e) { e.preventDefault(); if (q.value.trim().length >= 3) run("/api/ai/ask", { question: q.value.trim(), evidence_ids: ids() }, askBtn, "Ask"); });
+    brief.addEventListener("click", function () { run("/api/ai/solve", ids() ? { evidence_ids: ids() } : null, brief, "Write a case brief"); });
   };
 
   function renderAI(out, r) {
@@ -306,21 +426,58 @@
       }).catch(function (e) { out.appendChild(h("div", { class: "notice bad", text: e.message })); }).then(function () { busy(b2, false, "Check the audit log chain"); });
     });
 
+    var mk = sheet("Merkle tree"); var mkOut = h("div"); mk.appendChild(h("p", { class: "small muted", text: "One root hash that commits to every exhibit. If any exhibit changes, the root changes." }));
+    var mb = h("button", { class: "btn", type: "button" }, "Show the Merkle root"); mk.appendChild(h("div", { class: "actions" }, mb)); mk.appendChild(mkOut);
+    mb.addEventListener("click", function () {
+      busy(mb, true, "Building"); clear(mkOut);
+      api("/api/merkle").then(function (m) {
+        mkOut.appendChild(h("p", { class: "hashrow" }, h("b", { text: "Root" }), h("code", { class: "raw", text: m.case_merkle_root || "" }), copyBtn(m.case_merkle_root || "")));
+        mkOut.appendChild(h("p", { class: "small muted", text: (m.leaf_count != null ? m.leaf_count : "") + " exhibits, " + ((m.levels || []).length) + " levels." }));
+        (m.levels || []).slice().reverse().forEach(function (lv, i) {
+          mkOut.appendChild(h("div", { class: "mlevel" }, h("span", { class: "small muted", text: i === 0 ? "top" : "level " + (m.levels.length - 1 - i) }),
+            (Array.isArray(lv) ? lv : []).map(function (x) { return h("code", { class: "raw", title: String(x), text: String(x).slice(0, 10) + "..." }); })));
+        });
+      }).catch(function (e) { mkOut.appendChild(h("div", { class: "notice bad", text: e.message })); }).then(function () { busy(mb, false, "Show the Merkle root"); });
+    });
+
+    var dz = sheet("Court dossier");
+    dz.appendChild(h("p", { class: "small muted", text: "One ZIP with the exhibit manifest and hashes, the timeline, the conflicts briefing, the audit log, the Merkle root and an unsigned BSA 63(4) draft." }));
+    var db = h("button", { class: "btn primary", type: "button" }, "Download dossier (ZIP)"); dz.appendChild(h("div", { class: "actions" }, db));
+    db.addEventListener("click", function () {
+      busy(db, true, "Packing"); download("/api/dossier", "chronofact-dossier.zip").then(function () { toast("Dossier downloaded."); }).catch(function (e) { toast(e.message, true); }).then(function () { busy(db, false, "Download dossier (ZIP)"); });
+    });
+
     var c = sheet("Draft BSA Section 63(4) certificate");
     c.appendChild(h("p", { class: "small muted", text: "This is an unsigned draft. The certifying officer and the expert must review and sign it before it can be used." }));
     var f = h("form"); var fields = [["case_no", "Case number"], ["investigator", "Certifying officer"], ["designation", "Designation"], ["agency", "Agency or laboratory"]];
-    fields.forEach(function (x) { f.appendChild(h("label", { class: "field" }, h("span", { text: x[1] }), h("input", { name: x[0], maxlength: 120 }))); });
+    var prof = store("profile") || {};
+    fields.forEach(function (x) { f.appendChild(h("label", { class: "field" }, h("span", { text: x[1] }), h("input", { name: x[0], maxlength: 120, value: prof[x[0]] || "" }))); });
     var gb = h("button", { class: "btn", type: "submit" }, "Download draft"); f.appendChild(gb); c.appendChild(f);
     f.addEventListener("submit", function (e) {
       e.preventDefault(); var qs = new URLSearchParams();
-      fields.forEach(function (x) { var v = f.elements[x[0]].value.trim(); if (v) qs.set(x[0], v); });
+      var save = {}; fields.forEach(function (x) { var v = f.elements[x[0]].value.trim(); if (v) { qs.set(x[0], v); save[x[0]] = v; } }); store("profile", save);
       busy(gb, true, "Preparing");
       api("/api/certificate/bsa63?" + qs.toString()).then(function (j) {
         var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: "application/json" }));
         a.download = "BSA63_certificate_DRAFT.json"; a.click(); URL.revokeObjectURL(a.href);
       }).catch(function (er) { toast(er.message, true); }).then(function () { busy(gb, false, "Download draft"); });
     });
+    if (state.me && state.me.role === "examiner") dangerZone();
   };
+
+  function dangerZone() {
+    var d = sheet("Clear the case");
+    d.appendChild(h("p", { class: "small", text: "Removes every exhibit, fact and conflict from the vault. The audit log is kept and records the reset. This cannot be undone." }));
+    var t = h("input", { placeholder: "Type RESET to enable", maxlength: 5, "aria-label": "Type RESET to confirm" });
+    var b = h("button", { class: "btn danger", type: "button", disabled: true }, "Clear the case");
+    t.addEventListener("input", function () { b.disabled = t.value !== "RESET"; });
+    b.addEventListener("click", function () {
+      busy(b, true, "Clearing");
+      post("/api/reset?confirm=RESET").then(function (r) { toast(r.exhibits_removed + " exhibits removed."); return loadBasics(); }).then(function () { location.hash = "#overview"; route(); })
+        .catch(function (e) { toast(e.message, true); busy(b, false, "Clear the case"); });
+    });
+    d.appendChild(h("div", { class: "actions" }, t, b));
+  }
 
   // ---------------------------------------------------------------- settings (provider & keys)
   views.settings = function () {
@@ -356,6 +513,9 @@
 
   // ---------------------------------------------------------------- boot
   document.getElementById("out").addEventListener("click", signOut);
+  [["sz-", -10], ["sz+", 10]].forEach(function (x) {
+    var b = document.getElementById(x[0]); if (b) b.addEventListener("click", function () { store("size", Math.max(80, Math.min(150, (store("size") || 100) + x[1]))); applySize(); });
+  });
   window.addEventListener("hashchange", route);
   post("/api/auth/verify").then(function (v) {
     if (!v.valid) return signOut();

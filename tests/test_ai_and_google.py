@@ -232,3 +232,24 @@ def test_openai_compatible_on_localhost_is_not_assumed_private(monkeypatch):
     monkeypatch.setattr(config, "LLM_ALLOW_CLOUD", False)
     monkeypatch.setattr(config, "LLM_OPENAI_IS_LOCAL", True)
     assert cfg.is_local is True and cfg.readiness()[0] is True
+
+
+# ---- document text extraction / upload metadata ----
+def test_doc_text_extractors():
+    import io as _io, zipfile as _zf
+    from app.parsers.doc_text import extract_text
+    buf = _io.BytesIO()
+    with _zf.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", "<w:p><w:t>Alpha &amp; Beta</w:t></w:p><w:p><w:t>Gamma</w:t></w:p>")
+    assert extract_text("x.docx", buf.getvalue()) == "Alpha & Beta\nGamma"
+    j = b'{"messages":[{"date":"d1","from":"A","text":"hi"},{"date":"d2","from":"B","text":[{"text":"yo"},"!"]}]}'
+    assert extract_text("c.json", j).splitlines() == ["[d1] A: hi", "[d2] B: yo!"]
+    assert extract_text("p.html", b"<p>One<script>bad()</script></p><p>Two</p>").split() == ["One", "Two"]
+    assert extract_text("broken.pdf", b"%PDF-1.4 not really") == ""
+
+
+def test_compose_source_trims_and_labels():
+    from app import main as m
+    out = m._compose_source("Seized phone", "Android", "Suspect A", "Cellebrite", "x" * 500)
+    assert out.startswith("Seized phone | device: Android; owner: Suspect A; tool: Cellebrite; notes: ")
+    assert len(out) <= 500
